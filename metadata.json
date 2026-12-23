@@ -1,0 +1,6 @@
+{
+  "name": "Meu Roteador",
+  "description": "Painel de controle, acesso web e diagnóstico de rede para o roteador 192.168.0.1.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

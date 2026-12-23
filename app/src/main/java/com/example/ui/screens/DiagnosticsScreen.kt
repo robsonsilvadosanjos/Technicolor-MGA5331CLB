@@ -1,0 +1,773 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.RouterDiagnosticsEngine
+import com.example.model.DiagnosticsSubTab
+import com.example.model.RouterUiState
+import com.example.ui.components.LatencySparkChart
+import com.example.ui.components.MetricCard
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import java.util.Locale
+
+@Composable
+fun DiagnosticsScreen(
+    uiState: RouterUiState,
+    onSelectSubTab: (DiagnosticsSubTab) -> Unit,
+    onSelectPingTarget: (host: String, port: Int) -> Unit,
+    onTogglePing: () -> Unit,
+    onStartPortScan: () -> Unit,
+    onToggleLanScan: () -> Unit,
+    onRunDnsCheck: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val selectedIdx = uiState.selectedDiagTab.ordinal
+
+    Column(modifier = modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        PrimaryTabRow(
+            selectedTabIndex = selectedIdx,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            listOf(
+                DiagnosticsSubTab.PING to R.string.tools_tab_ping,
+                DiagnosticsSubTab.PORTS to R.string.tools_tab_ports,
+                DiagnosticsSubTab.LAN to R.string.tools_tab_lan,
+                DiagnosticsSubTab.DNS to R.string.tools_tab_dns
+            ).forEach { (tab, labelRes) ->
+                Tab(
+                    selected = uiState.selectedDiagTab == tab,
+                    onClick = { onSelectSubTab(tab) },
+                    text = {
+                        Text(
+                            text = stringResource(labelRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (uiState.selectedDiagTab == tab) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            }
+                        )
+                    },
+                    modifier = Modifier.testTag("diag_tab_${tab.name.lowercase()}")
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            when (uiState.selectedDiagTab) {
+                DiagnosticsSubTab.PING -> PingPanel(
+                    uiState = uiState,
+                    onSelectTarget = onSelectPingTarget,
+                    onTogglePing = onTogglePing
+                )
+                DiagnosticsSubTab.PORTS -> PortsPanel(
+                    uiState = uiState,
+                    onStartScan = onStartPortScan
+                )
+                DiagnosticsSubTab.LAN -> LanScannerPanel(
+                    uiState = uiState,
+                    onToggleScan = onToggleLanScan
+                )
+                DiagnosticsSubTab.DNS -> DnsPanel(
+                    uiState = uiState,
+                    onRunCheck = onRunDnsCheck
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PingPanel(
+    uiState: RouterUiState,
+    onSelectTarget: (String, Int) -> Unit,
+    onTogglePing: () -> Unit
+) {
+    val stats = uiState.pingStats
+    val routerHost = uiState.config.host
+    val routerPort = uiState.config.effectivePort
+
+    val targets = listOf(
+        Triple("Roteador", routerHost, routerPort),
+        Triple("Cloudflare DNS", "1.1.1.1", 53),
+        Triple("Google DNS", "8.8.8.8", 53)
+    )
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 680.dp),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Destino do teste TCP",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    targets.forEach { (label, host, port) ->
+                        val selected = uiState.pingTargetHost == host && uiState.pingTargetPort == port
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectTarget(host, port) },
+                            label = { Text(label, maxLines = 1) },
+                            modifier = Modifier.testTag("ping_target_${host.replace('.', '_')}")
+                        )
+                    }
+                }
+                Text(
+                    text = "${uiState.pingTargetHost}:${uiState.pingTargetPort}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item {
+            LatencySparkChart(samples = uiState.pingSamples)
+        }
+
+        item {
+            Button(
+                onClick = onTogglePing,
+                colors = if (uiState.isPinging) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("ping_toggle_button")
+            ) {
+                Icon(
+                    imageVector = if (uiState.isPinging) Icons.Default.Stop else Icons.Default.PlayArrow,
+                    contentDescription = null
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (uiState.isPinging) "Parar teste" else "Iniciar teste de latência",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                MetricCard(
+                    label = "Mín",
+                    value = stats.minMs?.toString() ?: "—",
+                    unit = if (stats.minMs != null) "ms" else "",
+                    accent = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f)
+                )
+                MetricCard(
+                    label = "Média",
+                    value = stats.avgMs?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
+                    unit = if (stats.avgMs != null) "ms" else "",
+                    accent = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                MetricCard(
+                    label = "Perda",
+                    value = "${stats.lossPercent}",
+                    unit = "%",
+                    accent = if (stats.lossPercent > 0) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        if (uiState.pingSamples.isNotEmpty()) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        uiState.pingSamples.reversed().forEachIndexed { idx, sample ->
+                            if (idx > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "#${sample.sequence.toString().padStart(2, '0')}  ${sample.host}",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (sample.success && sample.latencyMs != null) {
+                                        "${sample.latencyMs} ms"
+                                    } else {
+                                        sample.error ?: "Falha"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (sample.success) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            item {
+                EmptyDiagPlaceholder(
+                    icon = Icons.Default.Speed,
+                    title = "Pronto para medir latência",
+                    description = "Toque em Iniciar para testar o tempo real de resposta TCP até ${uiState.pingTargetHost}."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PortsPanel(
+    uiState: RouterUiState,
+    onStartScan: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 680.dp),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Varredura de portas em ${uiState.config.host}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Verifica serviços comuns de administração e rede (SSH, Telnet, DNS, HTTP, HTTPS, RTSP, UPnP).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onStartScan,
+                        enabled = !uiState.isScanningPorts,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("port_scan_button")
+                    ) {
+                        if (uiState.isScanningPorts) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Verificando portas…")
+                        } else {
+                            Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Verificar portas")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.portResults.isNotEmpty()) {
+            items(uiState.portResults, key = { it.port }) { result ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (result.isOpen) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    }
+                                )
+                        ) {
+                            Text(
+                                text = result.port.toString(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (result.isOpen) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = result.serviceName,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = result.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = if (result.isOpen) {
+                                "Aberta (${result.latencyMs ?: 0} ms)"
+                            } else {
+                                "Fechada"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (result.isOpen) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+        } else if (!uiState.isScanningPorts) {
+            item {
+                EmptyDiagPlaceholder(
+                    icon = Icons.Default.Security,
+                    title = "Nenhuma varredura executada",
+                    description = "Toque em Verificar portas para inspecionar quais serviços do roteador estão respondendo."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanScannerPanel(
+    uiState: RouterUiState,
+    onToggleScan: () -> Unit
+) {
+    val prefix = RouterDiagnosticsEngine.deriveSubnetPrefix(
+        primaryIp = uiState.networkInfo.localIpv4,
+        fallbackIp = uiState.config.host
+    )
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 680.dp),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Scanner local ($prefix.0/24)",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Procura endereços ativos na rede Wi-Fi atual usando conexões TCP e ICMP reais.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (uiState.isScanningLan) {
+                        LinearProgressIndicator(
+                            progress = { uiState.lanScanProgress.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                        )
+                        Text(
+                            text = "Verificados ${uiState.lanScannedCount}/254 • Encontrados: ${uiState.lanDevices.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        onClick = onToggleScan,
+                        colors = if (uiState.isScanningLan) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("lan_scan_button")
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.isScanningLan) Icons.Default.Stop else Icons.Default.Radar,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (uiState.isScanningLan) "Parar varredura" else "Escanear rede local")
+                    }
+                }
+            }
+        }
+
+        if (uiState.lanDevices.isNotEmpty()) {
+            items(uiState.lanDevices, key = { it.ip }) { device ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (device.isRouter) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (device.isRouter) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    }
+                                )
+                        ) {
+                            Icon(
+                                imageVector = if (device.isRouter) Icons.Default.Router else Icons.Default.Devices,
+                                contentDescription = null,
+                                tint = if (device.isRouter) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = device.ip,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = when {
+                                    device.isRouter -> "Roteador configurado"
+                                    device.hostname != null -> device.hostname
+                                    device.openPorts.isNotEmpty() -> "Portas: ${device.openPorts.joinToString(", ")}"
+                                    else -> "Host ativo"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "${device.latencyMs} ms",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+            }
+        } else if (!uiState.isScanningLan) {
+            item {
+                EmptyDiagPlaceholder(
+                    icon = Icons.Default.Radar,
+                    title = stringResource(R.string.empty_lan_title),
+                    description = stringResource(R.string.empty_lan_hint, prefix)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DnsPanel(
+    uiState: RouterUiState,
+    onRunCheck: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 680.dp),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Teste de resolução DNS",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = if (uiState.networkInfo.dnsServers.isNotEmpty()) {
+                            "Servidores DNS ativos: ${uiState.networkInfo.dnsServers.joinToString(", ")}"
+                        } else {
+                            "Mede o tempo real de consulta DNS do dispositivo para domínios públicos."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onRunCheck,
+                        enabled = !uiState.isCheckingDns,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("dns_check_button")
+                    ) {
+                        if (uiState.isCheckingDns) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Consultando DNS…")
+                        } else {
+                            Icon(Icons.Default.Dns, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Testar DNS agora")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.dnsResults.isNotEmpty()) {
+            items(uiState.dnsResults, key = { it.domain }) { item ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.domain,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (item.success) {
+                                    item.resolvedIps.joinToString(", ")
+                                } else {
+                                    item.error ?: "Falha"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily
+                                ),
+                                color = if (item.success) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = item.latencyMs?.let { "$it ms" } ?: "Erro",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (item.success) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
+                        )
+                    }
+                }
+            }
+        } else if (!uiState.isCheckingDns) {
+            item {
+                EmptyDiagPlaceholder(
+                    icon = Icons.Default.Dns,
+                    title = "Nenhum teste de DNS realizado",
+                    description = "Toque em Testar DNS agora para verificar se o roteador está resolvendo nomes corretamente."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyDiagPlaceholder(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp, horizontal = 24.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}

@@ -1,0 +1,427 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.RouterDiagnosticsEngine
+import com.example.model.PingSample
+import com.example.model.ProbeStatus
+import com.example.ui.theme.JetBrainsMonoFontFamily
+
+@Composable
+fun StatusPill(
+    status: ProbeStatus,
+    modifier: Modifier = Modifier
+) {
+    val (label, containerColor, contentColor, dotColor) = when (status) {
+        ProbeStatus.ONLINE -> Quad(
+            "Online",
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+            MaterialTheme.colorScheme.secondary
+        )
+        ProbeStatus.CHECKING -> Quad(
+            "Testando…",
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            MaterialTheme.colorScheme.primary
+        )
+        ProbeStatus.UNREACHABLE -> Quad(
+            "Inacessível",
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            MaterialTheme.colorScheme.error
+        )
+        ProbeStatus.NO_NETWORK -> Quad(
+            "Sem rede",
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+            MaterialTheme.colorScheme.tertiary
+        )
+        ProbeStatus.IDLE -> Quad(
+            "Aguardando",
+            MaterialTheme.colorScheme.surfaceContainerHighest,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    val animatedBg by animateColorAsState(containerColor, label = "status_bg")
+
+    Surface(
+        color = animatedBg,
+        shape = RoundedCornerShape(999.dp),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+fun SectionTitle(
+    title: String,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp)
+    ) {
+        if (icon != null) {
+            androidx.compose.material3.Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun KeyValueRow(
+    label: String,
+    value: String,
+    monospace: Boolean = false,
+    accentColor: Color? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 7.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 12.dp)
+        )
+        Text(
+            text = value,
+            style = if (monospace) {
+                MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Medium
+                )
+            } else {
+                MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+            },
+            color = accentColor ?: MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun MetricCard(
+    label: String,
+    value: String,
+    unit: String = "",
+    accent: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = accent,
+                    maxLines = 1
+                )
+                if (unit.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = unit,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LatencySparkChart(
+    samples: List<PingSample>,
+    modifier: Modifier = Modifier
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val errorColor = MaterialTheme.colorScheme.error
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
+
+    val maxMs = (samples.mapNotNull { it.latencyMs }.maxOrNull() ?: 20L).coerceAtLeast(10L)
+    val ceilingMs = (maxMs * 1.25f).coerceAtLeast(10f)
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(150.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(surfaceColor)
+            .padding(horizontal = 12.dp, vertical = 14.dp)
+    ) {
+        val w = size.width
+        val h = size.height
+
+        // Horizontal reference grid lines
+        val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+        for (i in 0..3) {
+            val y = h * (i / 3f)
+            drawLine(
+                color = gridColor.copy(alpha = 0.65f),
+                start = Offset(0f, y),
+                end = Offset(w, y),
+                strokeWidth = 1.2f,
+                pathEffect = if (i in 1..2) dash else null
+            )
+        }
+
+        if (samples.isEmpty()) return@Canvas
+
+        val count = samples.size
+        val stepX = if (count <= 1) w / 2f else w / (count - 1).coerceAtLeast(1)
+
+        val linePath = Path()
+        val fillPath = Path()
+        var started = false
+        var lastX = 0f
+
+        samples.forEachIndexed { idx, sample ->
+            val x = if (count == 1) w / 2f else idx * stepX
+            val lat = sample.latencyMs
+            if (lat != null && sample.success) {
+                val normalized = (lat / ceilingMs).coerceIn(0f, 1f)
+                val y = h - (normalized * h)
+                if (!started) {
+                    linePath.moveTo(x, y)
+                    fillPath.moveTo(x, h)
+                    fillPath.lineTo(x, y)
+                    started = true
+                } else {
+                    linePath.lineTo(x, y)
+                    fillPath.lineTo(x, y)
+                }
+                lastX = x
+            }
+        }
+
+        if (started) {
+            fillPath.lineTo(lastX, h)
+            fillPath.close()
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(primaryColor.copy(alpha = 0.32f), Color.Transparent)
+                )
+            )
+            drawPath(
+                path = linePath,
+                color = primaryColor,
+                style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+
+        samples.forEachIndexed { idx, sample ->
+            val x = if (count == 1) w / 2f else idx * stepX
+            val lat = sample.latencyMs
+            if (lat != null && sample.success) {
+                val normalized = (lat / ceilingMs).coerceIn(0f, 1f)
+                val y = h - (normalized * h)
+                drawCircle(color = surfaceColor, radius = 6.5f, center = Offset(x, y))
+                drawCircle(color = primaryColor, radius = 4.2f, center = Offset(x, y))
+            } else {
+                drawCircle(color = errorColor, radius = 5f, center = Offset(x, h - 6f))
+            }
+        }
+    }
+}
+
+@Composable
+fun QuickEditIpDialog(
+    currentHost: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var text by remember(currentHost) { mutableStateOf(currentHost) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Editar endereço do roteador",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Informe o endereço IPv4 ou hostname do gateway local.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        error = null
+                    },
+                    label = { Text("Endereço IP") },
+                    placeholder = { Text("192.168.0.1") },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = JetBrainsMonoFontFamily
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_edit_ip_input")
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    listOf("192.168.0.1", "192.168.1.1", "10.0.0.1").forEach { preset ->
+                        Surface(
+                            onClick = {
+                                text = preset
+                                error = null
+                            },
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("preset_$preset")
+                        ) {
+                            Text(
+                                text = preset,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = text.trim()
+                    if (RouterDiagnosticsEngine.isValidHostOrIp(trimmed)) {
+                        onConfirm(trimmed)
+                    } else {
+                        error = "Informe um endereço válido (ex.: 192.168.0.1)"
+                    }
+                },
+                modifier = Modifier.testTag("quick_edit_ip_confirm")
+            ) {
+                Text("Salvar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}

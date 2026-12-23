@@ -1,0 +1,268 @@
+package com.example.model
+
+enum class RouterProtocol(val scheme: String, val defaultPort: Int, val label: String) {
+    HTTP("http", 80, "HTTP"),
+    HTTPS("https", 443, "HTTPS")
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("Sistema"),
+    DARK("Escuro"),
+    LIGHT("Claro")
+}
+
+enum class AppTab(val route: String) {
+    DASHBOARD("dashboard"),
+    WIFI("wifi"),
+    WEB_ADMIN("web_admin"),
+    DIAGNOSTICS("diagnostics"),
+    SETTINGS("settings")
+}
+
+enum class DiagnosticsSubTab {
+    PING,
+    PORTS,
+    LAN,
+    DNS
+}
+
+data class RouterConfig(
+    val name: String = "Roteador Principal",
+    val host: String = DEFAULT_ROUTER_IP,
+    val protocol: RouterProtocol = RouterProtocol.HTTP,
+    val port: Int? = null,
+    val desktopModeDefault: Boolean = false
+) {
+    val effectivePort: Int get() = port ?: protocol.defaultPort
+
+    val baseUrl: String
+        get() {
+            val cleanHost = host.trim()
+            val portSuffix = if (port != null && port != protocol.defaultPort) ":$port" else ""
+            return "${protocol.scheme}://$cleanHost$portSuffix"
+        }
+
+    companion object {
+        const val DEFAULT_ROUTER_IP = "192.168.0.1"
+    }
+}
+
+enum class ConnectionKind(val label: String) {
+    WIFI("Wi-Fi"),
+    ETHERNET("Ethernet"),
+    CELLULAR("Dados móveis"),
+    VPN("VPN"),
+    OTHER("Outra rede"),
+    NONE("Sem conexão")
+}
+
+data class WifiDetails(
+    val ssid: String? = null,
+    val rssiDbm: Int? = null,
+    val signalPercent: Int? = null,
+    val linkSpeedMbps: Int? = null,
+    val frequencyMhz: Int? = null,
+    val wifiStandard: String? = null,
+    val locationPermissionGranted: Boolean = false
+) {
+    val bandLabel: String?
+        get() = when {
+            frequencyMhz == null || frequencyMhz <= 0 -> null
+            frequencyMhz in 2400..2500 -> "2,4 GHz"
+            frequencyMhz in 4900..5900 -> "5 GHz"
+            frequencyMhz in 5925..7125 -> "6 GHz"
+            else -> "$frequencyMhz MHz"
+        }
+}
+
+data class NetworkInfo(
+    val isConnected: Boolean = false,
+    val hasInternet: Boolean = false,
+    val connectionKind: ConnectionKind = ConnectionKind.NONE,
+    val localIpv4: String? = null,
+    val detectedGateway: String? = null,
+    val subnetMaskPrefix: Int? = null,
+    val dnsServers: List<String> = emptyList(),
+    val interfaceName: String? = null,
+    val downstreamMbps: Int? = null,
+    val upstreamMbps: Int? = null,
+    val wifiDetails: WifiDetails? = null
+)
+
+enum class ProbeStatus {
+    IDLE,
+    CHECKING,
+    ONLINE,
+    UNREACHABLE,
+    NO_NETWORK
+}
+
+data class RouterProbeResult(
+    val status: ProbeStatus = ProbeStatus.IDLE,
+    val latencyMs: Long? = null,
+    val httpCode: Int? = null,
+    val serverHeader: String? = null,
+    val pageTitle: String? = null,
+    val openPort80: Boolean = false,
+    val openPort443: Boolean = false,
+    val sslUntrusted: Boolean = false,
+    val errorDetail: String? = null,
+    val checkedAtMillis: Long = 0L
+)
+
+data class PingSample(
+    val sequence: Int,
+    val host: String,
+    val port: Int,
+    val latencyMs: Long?,
+    val success: Boolean,
+    val error: String? = null
+)
+
+data class PingStats(
+    val sent: Int = 0,
+    val received: Int = 0,
+    val minMs: Long? = null,
+    val avgMs: Double? = null,
+    val maxMs: Long? = null,
+    val jitterMs: Double? = null
+) {
+    val lossPercent: Int
+        get() = if (sent == 0) 0 else (((sent - received) * 100.0) / sent).toInt()
+}
+
+data class PortScanResult(
+    val port: Int,
+    val serviceName: String,
+    val description: String,
+    val isOpen: Boolean,
+    val latencyMs: Long? = null
+)
+
+data class LanDevice(
+    val ip: String,
+    val hostname: String?,
+    val latencyMs: Long,
+    val openPorts: List<Int>,
+    val isRouter: Boolean
+)
+
+data class DnsCheckResult(
+    val domain: String,
+    val resolvedIps: List<String>,
+    val latencyMs: Long?,
+    val success: Boolean,
+    val error: String? = null
+)
+
+data class SecurityTip(
+    val title: String,
+    val summary: String,
+    val recommendation: String
+)
+
+enum class WifiBand(val label: String, val channels: List<String>) {
+    BAND_2_4GHZ(
+        "2,4 GHz",
+        listOf("Automático", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13")
+    ),
+    BAND_5GHZ(
+        "5 GHz",
+        listOf("Automático", "36", "40", "44", "48", "149", "153", "157", "161", "165")
+    )
+}
+
+enum class WifiSecurityMode(
+    val label: String,
+    val apiValue: String,
+    val encryptionValue: String
+) {
+    WPA2_PSK("WPA2-PSK (AES)", "wpa2psk", "aes"),
+    WPA2_WPA3("WPA2 / WPA3", "wpa2wpa3", "aes"),
+    WPA3_PSK("WPA3-SAE", "wpa3sae", "sae"),
+    OPEN("Aberta (sem senha)", "none", "none")
+}
+
+enum class WifiGatewayAuthType(val label: String) {
+    UNKNOWN("Não detectado"),
+    BASIC_AUTH("HTTP Basic Auth"),
+    GOAHEAD_FORM("Formulário GoAhead (Intelbras/Tenda)"),
+    OPENWRT_LUCI("OpenWrt / LuCI"),
+    WEB_FORM("Interface Web do Roteador")
+}
+
+data class WifiGatewayProfile(
+    val reachable: Boolean = false,
+    val vendorLabel: String = "Não verificado",
+    val serverHeader: String? = null,
+    val authType: WifiGatewayAuthType = WifiGatewayAuthType.UNKNOWN,
+    val httpCode: Int? = null,
+    val suggestedReadPath: String = "/goform/getWifi",
+    val suggestedWritePath: String = "/goform/setWifi",
+    val suggestedWebPath: String = "/",
+    val statusMessage: String = ""
+)
+
+data class WifiUpdatePayload(
+    val band: WifiBand,
+    val ssid: String,
+    val password: String,
+    val security: WifiSecurityMode,
+    val channel: String,
+    val hiddenSsid: Boolean
+)
+
+data class WifiUpdateResponse(
+    val success: Boolean,
+    val httpCode: Int? = null,
+    val needsWebFallback: Boolean = false,
+    val message: String
+)
+
+data class WifiConfigUiState(
+    val gatewayProfile: WifiGatewayProfile = WifiGatewayProfile(),
+    val isDetecting: Boolean = false,
+    val isReading: Boolean = false,
+    val isApplying: Boolean = false,
+    val adminUsername: String = "admin",
+    val adminPassword: String = "",
+    val selectedBand: WifiBand = WifiBand.BAND_2_4GHZ,
+    val ssid: String = "",
+    val wifiPassword: String = "",
+    val securityMode: WifiSecurityMode = WifiSecurityMode.WPA2_PSK,
+    val channel: String = "Automático",
+    val hiddenSsid: Boolean = false,
+    val readEndpointPath: String = "/goform/getWifi",
+    val writeEndpointPath: String = "/goform/setWifi",
+    val httpMethod: String = "POST",
+    val useJsonBody: Boolean = false,
+    val lastReadMessage: String? = null,
+    val lastReadSuccess: Boolean? = null,
+    val lastApplyResponse: WifiUpdateResponse? = null,
+    val pendingWebAdminUrl: String? = null
+)
+
+data class RouterUiState(
+    val config: RouterConfig = RouterConfig(),
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val networkInfo: NetworkInfo = NetworkInfo(),
+    val probeResult: RouterProbeResult = RouterProbeResult(),
+    val isRefreshing: Boolean = false,
+    // Wi-Fi settings
+    val wifiConfigState: WifiConfigUiState = WifiConfigUiState(),
+    // Diagnostics
+    val selectedDiagTab: DiagnosticsSubTab = DiagnosticsSubTab.PING,
+    val pingTargetHost: String = RouterConfig.DEFAULT_ROUTER_IP,
+    val pingTargetPort: Int = 80,
+    val pingSamples: List<PingSample> = emptyList(),
+    val pingStats: PingStats = PingStats(),
+    val isPinging: Boolean = false,
+    val portResults: List<PortScanResult> = emptyList(),
+    val isScanningPorts: Boolean = false,
+    val lanDevices: List<LanDevice> = emptyList(),
+    val isScanningLan: Boolean = false,
+    val lanScanProgress: Float = 0f,
+    val lanScannedCount: Int = 0,
+    val dnsResults: List<DnsCheckResult> = emptyList(),
+    val isCheckingDns: Boolean = false
+)
