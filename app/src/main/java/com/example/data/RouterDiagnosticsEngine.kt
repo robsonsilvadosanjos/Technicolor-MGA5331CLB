@@ -29,11 +29,9 @@ import javax.net.ssl.SSLHandshakeException
 
 class RouterDiagnosticsEngine {
 
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private val httpClient: OkHttpClient = NetworkClientProvider.baseClient.newBuilder()
         .connectTimeout(2500, TimeUnit.MILLISECONDS)
         .readTimeout(2500, TimeUnit.MILLISECONDS)
-        .followRedirects(true)
-        .followSslRedirects(false)
         .build()
 
     private val titleRegex = Pattern.compile(
@@ -338,7 +336,11 @@ class RouterDiagnosticsEngine {
         fun isValidHostOrIp(input: String): Boolean {
             val trimmed = input.trim()
             if (trimmed.isEmpty() || trimmed.length > 253) return false
-            return IPV4_REGEX.matches(trimmed) || HOSTNAME_REGEX.matches(trimmed)
+            if (IPV4_REGEX.matches(trimmed)) return true
+            // Reject invalid numeric-only dotted strings like 999.999.0.1
+            val lastLabel = trimmed.substringAfterLast('.')
+            if (lastLabel.all { it.isDigit() }) return false
+            return HOSTNAME_REGEX.matches(trimmed)
         }
 
         fun isPrivateLanHost(host: String?): Boolean {

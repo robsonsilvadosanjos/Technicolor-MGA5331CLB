@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,14 +57,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppTab
+import com.example.model.ThemeMode
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.SettingsScreen
@@ -126,6 +131,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: RouterViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val darkTheme = when (uiState.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+            }
+            val view = LocalView.current
+            DisposableEffect(view, darkTheme) {
+                val window = (view.context as? ComponentActivity)?.window
+                if (window != null) {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !darkTheme
+                    controller.isAppearanceLightNavigationBars = !darkTheme
+                }
+                onDispose {}
+            }
 
             MeuRoteadorTheme(themeMode = uiState.themeMode) {
                 MeuRoteadorApp(viewModel = viewModel)
@@ -356,7 +376,14 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                                     onTogglePing = viewModel::togglePing,
                                     onStartPortScan = viewModel::startPortScan,
                                     onToggleLanScan = viewModel::toggleLanScan,
-                                    onRunDnsCheck = viewModel::runDnsCheck
+                                    onRunDnsCheck = viewModel::runDnsCheck,
+                                    onPingDevice = viewModel::pingSpecificHost,
+                                    onOpenDeviceWeb = { url ->
+                                        viewModel.requestOpenCustomWebUrl(url)
+                                        hasVisitedWebAdmin = true
+                                        currentTab = AppTab.WEB_ADMIN
+                                    },
+                                    onNotify = showFeedback
                                 )
                                 AppTab.SETTINGS -> SettingsScreen(
                                     config = uiState.config,

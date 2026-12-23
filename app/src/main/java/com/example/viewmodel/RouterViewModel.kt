@@ -20,6 +20,7 @@ import com.example.model.ThemeMode
 import com.example.model.WifiBand
 import com.example.model.WifiSecurityMode
 import com.example.model.WifiUpdatePayload
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 class RouterViewModel(application: Application) : AndroidViewModel(application) {
@@ -47,6 +49,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkDebounceJob: Job? = null
     private var pingJob: Job? = null
     private var portScanJob: Job? = null
     private var lanScanJob: Job? = null
@@ -83,15 +86,23 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         networkCallback = networkInspector.registerNetworkCallback {
-            viewModelScope.launch {
-                val info = networkInspector.readCurrentNetworkInfo()
-                _uiState.update { it.copy(networkInfo = info) }
+            networkDebounceJob?.cancel()
+            networkDebounceJob = viewModelScope.launch {
+                delay(500L)
+                val info = withContext(Dispatchers.IO) {
+                    networkInspector.readCurrentNetworkInfo()
+                }
+                _uiState.update { current ->
+                    if (current.networkInfo == info) current
+                    else current.copy(networkInfo = info)
+                }
             }
         }
     }
 
     override fun onCleared() {
         super.onCleared()
+        networkDebounceJob?.cancel()
         networkInspector.unregisterNetworkCallback(networkCallback)
         pingJob?.cancel()
         portScanJob?.cancel()
@@ -101,7 +112,9 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshNetworkAndProbe() {
         viewModelScope.launch {
-            val info = networkInspector.readCurrentNetworkInfo()
+            val info = withContext(Dispatchers.IO) {
+                networkInspector.readCurrentNetworkInfo()
+            }
             _uiState.update {
                 it.copy(
                     networkInfo = info,
@@ -113,8 +126,10 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 config = _uiState.value.config,
                 hasNetwork = info.isConnected
             )
+            val freshInfo = withContext(Dispatchers.IO) {
+                networkInspector.readCurrentNetworkInfo()
+            }
             _uiState.update { current ->
-                val freshInfo = networkInspector.readCurrentNetworkInfo()
                 val detectedSsid = freshInfo.wifiDetails?.ssid
                 val wifiState = if (current.wifiConfigState.ssid.isBlank() && !detectedSsid.isNullOrBlank()) {
                     current.wifiConfigState.copy(ssid = detectedSsid)
@@ -132,15 +147,20 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshNetworkOnly() {
-        val info = networkInspector.readCurrentNetworkInfo()
-        _uiState.update { current ->
-            val detectedSsid = info.wifiDetails?.ssid
-            val wifiState = if (current.wifiConfigState.ssid.isBlank() && !detectedSsid.isNullOrBlank()) {
-                current.wifiConfigState.copy(ssid = detectedSsid)
-            } else {
-                current.wifiConfigState
+        viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) {
+                networkInspector.readCurrentNetworkInfo()
             }
-            current.copy(networkInfo = info, wifiConfigState = wifiState)
+            _uiState.update { current ->
+                val detectedSsid = info.wifiDetails?.ssid
+                val wifiState = if (current.wifiConfigState.ssid.isBlank() && !detectedSsid.isNullOrBlank()) {
+                    current.wifiConfigState.copy(ssid = detectedSsid)
+                } else {
+                    current.wifiConfigState
+                }
+                if (current.networkInfo == info && current.wifiConfigState == wifiState) current
+                else current.copy(networkInfo = info, wifiConfigState = wifiState)
+            }
         }
     }
 
@@ -351,6 +371,23 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun requestOpenCustomWebUrl(url: String) {
+        _uiState.update {
+            it.copy(wifiConfigState = it.wifiConfigState.copy(pendingWebAdminUrl = url))
+        }
+    }
+
+    fun pingSpecificHost(host: String, port: Int = 80) {
+        _uiState.update {
+            it.copy(
+                selectedDiagTab = DiagnosticsSubTab.PING,
+                pingTargetHost = host.trim(),
+                pingTargetPort = port
+            )
+        }
+        startPing()
+    }
+
     fun saveRouterConfig(config: RouterConfig, showFeedback: Boolean = true) {
         viewModelScope.launch {
             preferencesRepository.saveRouterConfig(config)
@@ -487,11 +524,13 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                     subnetPrefix = subnetPrefix,
                     routerIp = state.config.host,
                     onProgress = { done, total ->
-                        _uiState.update {
-                            it.copy(
-                                lanScannedCount = done,
-                                lanScanProgress = done.toFloat() / total.toFloat()
-                            )
+                        if (done % 4 == 0 || done == total) {
+                            _uiState.update {
+                                it.copy(
+                                    lanScannedCount = done,
+                                    lanScanProgress = done.toFloat() / total.toFloat()
+                                )
+                            }
                         }
                     },
                     onDeviceFound = { device ->

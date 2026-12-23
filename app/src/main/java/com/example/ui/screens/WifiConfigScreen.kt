@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -32,8 +34,8 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Router
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -65,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -79,6 +82,7 @@ import com.example.model.RouterUiState
 import com.example.model.WifiBand
 import com.example.model.WifiSecurityMode
 import com.example.ui.components.SectionTitle
+import com.example.ui.components.WifiQrCodeDialog
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +111,7 @@ fun WifiConfigScreen(
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val config = uiState.config
     val wifiState = uiState.wifiConfigState
     val liveWifi = uiState.networkInfo.wifiDetails
@@ -118,6 +123,7 @@ fun WifiConfigScreen(
     var showChannelMenu by remember { mutableStateOf(false) }
     var showAdvancedEndpoints by remember { mutableStateOf(false) }
     var showConfirmApplyDialog by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -183,7 +189,7 @@ fun WifiConfigScreen(
                             if (!liveWifi?.ssid.isNullOrBlank()) {
                                 TextButton(
                                     onClick = {
-                                        onUpdateSsid(liveWifi?.ssid.orEmpty())
+                                        onUpdateSsid(liveWifi.ssid)
                                         onNotify("SSID atual preenchido")
                                     }
                                 ) {
@@ -718,7 +724,7 @@ fun WifiConfigScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Enviando para ${config.host}…")
                             } else {
-                                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Aplicar em ${config.host}",
@@ -734,6 +740,29 @@ fun WifiConfigScreen(
                                 showWebFallback = resp.needsWebFallback,
                                 onOpenWebAdmin = onOpenInWebAdmin
                             )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val ssidToShare = wifiState.ssid.ifBlank { liveWifi?.ssid.orEmpty() }
+                                if (ssidToShare.isBlank()) {
+                                    onNotify("Preencha o nome da rede (SSID) para gerar o QR Code")
+                                } else {
+                                    showQrDialog = true
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("wifi_show_qr_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QrCode2,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Compartilhar via QR Code")
                         }
 
                         OutlinedButton(
@@ -787,6 +816,34 @@ fun WifiConfigScreen(
                     Text(stringResource(R.string.cancel))
                 }
             }
+        )
+    }
+
+    if (showQrDialog) {
+        val qrSsid = wifiState.ssid.ifBlank { liveWifi?.ssid.orEmpty() }
+        WifiQrCodeDialog(
+            ssid = qrSsid,
+            password = wifiState.wifiPassword,
+            security = wifiState.securityMode,
+            hidden = wifiState.hiddenSsid,
+            onShareText = {
+                val shareText = buildString {
+                    appendLine("Rede Wi-Fi: $qrSsid")
+                    appendLine("Segurança: ${wifiState.securityMode.label}")
+                    if (wifiState.securityMode != WifiSecurityMode.OPEN && wifiState.wifiPassword.isNotEmpty()) {
+                        appendLine("Senha: ${wifiState.wifiPassword}")
+                    }
+                }.trim()
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Acesso Wi-Fi - $qrSsid")
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(sendIntent, "Compartilhar Wi-Fi"))
+                }
+            },
+            onDismiss = { showQrDialog = false }
         )
     }
 }

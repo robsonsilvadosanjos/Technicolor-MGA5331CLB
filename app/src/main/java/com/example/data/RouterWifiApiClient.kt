@@ -56,12 +56,10 @@ class RouterWifiApiClient {
         }
     }
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = NetworkClientProvider.baseClient.newBuilder()
         .cookieJar(cookieJar)
         .connectTimeout(3500, TimeUnit.MILLISECONDS)
         .readTimeout(4500, TimeUnit.MILLISECONDS)
-        .followRedirects(true)
-        .followSslRedirects(false)
         .build()
 
     data class ReadWifiResult(

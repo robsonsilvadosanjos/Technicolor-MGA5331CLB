@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.PlayArrow
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,16 +39,24 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +79,9 @@ fun DiagnosticsScreen(
     onStartPortScan: () -> Unit,
     onToggleLanScan: () -> Unit,
     onRunDnsCheck: () -> Unit,
+    onPingDevice: (ip: String, port: Int) -> Unit = { _, _ -> },
+    onOpenDeviceWeb: (url: String) -> Unit = {},
+    onNotify: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val selectedIdx = uiState.selectedDiagTab.ordinal
@@ -123,7 +137,10 @@ fun DiagnosticsScreen(
                 )
                 DiagnosticsSubTab.LAN -> LanScannerPanel(
                     uiState = uiState,
-                    onToggleScan = onToggleLanScan
+                    onToggleScan = onToggleLanScan,
+                    onPingDevice = onPingDevice,
+                    onOpenDeviceWeb = onOpenDeviceWeb,
+                    onNotify = onNotify
                 )
                 DiagnosticsSubTab.DNS -> DnsPanel(
                     uiState = uiState,
@@ -449,12 +466,20 @@ private fun PortsPanel(
 @Composable
 private fun LanScannerPanel(
     uiState: RouterUiState,
-    onToggleScan: () -> Unit
+    onToggleScan: () -> Unit,
+    onPingDevice: (ip: String, port: Int) -> Unit,
+    onOpenDeviceWeb: (url: String) -> Unit,
+    onNotify: (String) -> Unit
 ) {
-    val prefix = RouterDiagnosticsEngine.deriveSubnetPrefix(
-        primaryIp = uiState.networkInfo.localIpv4,
-        fallbackIp = uiState.config.host
-    )
+    val clipboard = LocalClipboardManager.current
+    var selectedDevice by remember { mutableStateOf<com.example.model.LanDevice?>(null) }
+
+    val prefix = remember(uiState.networkInfo.localIpv4, uiState.config.host) {
+        RouterDiagnosticsEngine.deriveSubnetPrefix(
+            primaryIp = uiState.networkInfo.localIpv4,
+            fallbackIp = uiState.config.host
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -525,8 +550,9 @@ private fun LanScannerPanel(
         }
 
         if (uiState.lanDevices.isNotEmpty()) {
-            items(uiState.lanDevices, key = { it.ip }) { device ->
+            items(uiState.lanDevices, key = { it.ip }, contentType = { "lan_device" }) { device ->
                 Surface(
+                    onClick = { selectedDevice = device },
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(
@@ -534,7 +560,9 @@ private fun LanScannerPanel(
                         if (device.isRouter) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.outlineVariant
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("lan_device_${device.ip.replace('.', '_')}")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -603,6 +631,80 @@ private fun LanScannerPanel(
                 )
             }
         }
+    }
+
+    selectedDevice?.let { device ->
+        val preferredPort = device.openPorts.firstOrNull { it == 80 || it == 443 || it == 8080 } ?: 80
+        val webScheme = if (preferredPort == 443) "https" else "http"
+        val webUrl = if (preferredPort == 80 || preferredPort == 443) {
+            "$webScheme://${device.ip}"
+        } else {
+            "$webScheme://${device.ip}:$preferredPort"
+        }
+
+        AlertDialog(
+            onDismissRequest = { selectedDevice = null },
+            title = {
+                Text(
+                    text = device.ip,
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMonoFontFamily)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = buildString {
+                            append(if (device.isRouter) "Roteador principal" else device.hostname ?: "Dispositivo ativo na LAN")
+                            append(" • ${device.latencyMs} ms")
+                            if (device.openPorts.isNotEmpty()) {
+                                append("\nPortas abertas: ${device.openPorts.joinToString(", ")}")
+                            }
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            selectedDevice = null
+                            onPingDevice(device.ip, device.openPorts.firstOrNull() ?: 80)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Testar latência (Ping)")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            selectedDevice = null
+                            onOpenDeviceWeb(webUrl)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Abrir $webUrl")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(device.ip))
+                            onNotify("IP ${device.ip} copiado")
+                            selectedDevice = null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Copiar IP")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedDevice = null }) {
+                    Text("Fechar")
+                }
+            }
+        )
     }
 }
 

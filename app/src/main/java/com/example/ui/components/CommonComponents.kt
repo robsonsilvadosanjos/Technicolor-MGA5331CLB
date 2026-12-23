@@ -249,8 +249,13 @@ fun LatencySparkChart(
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
 
-    val maxMs = (samples.mapNotNull { it.latencyMs }.maxOrNull() ?: 20L).coerceAtLeast(10L)
+    val maxMs = remember(samples) {
+        (samples.mapNotNull { it.latencyMs }.maxOrNull() ?: 20L).coerceAtLeast(10L)
+    }
     val ceilingMs = (maxMs * 1.25f).coerceAtLeast(10f)
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
 
     Canvas(
         modifier = modifier
@@ -264,7 +269,6 @@ fun LatencySparkChart(
         val h = size.height
 
         // Horizontal reference grid lines
-        val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
         for (i in 0..3) {
             val y = h * (i / 3f)
             drawLine(
@@ -272,7 +276,7 @@ fun LatencySparkChart(
                 start = Offset(0f, y),
                 end = Offset(w, y),
                 strokeWidth = 1.2f,
-                pathEffect = if (i in 1..2) dash else null
+                pathEffect = if (i in 1..2) dashEffect else null
             )
         }
 
@@ -281,8 +285,8 @@ fun LatencySparkChart(
         val count = samples.size
         val stepX = if (count <= 1) w / 2f else w / (count - 1).coerceAtLeast(1)
 
-        val linePath = Path()
-        val fillPath = Path()
+        linePath.reset()
+        fillPath.reset()
         var started = false
         var lastX = 0f
 
@@ -421,6 +425,119 @@ fun QuickEditIpDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
+fun WifiQrCodeDialog(
+    ssid: String,
+    password: String,
+    security: com.example.model.WifiSecurityMode,
+    hidden: Boolean,
+    onShareText: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val payload = remember(ssid, password, security, hidden) {
+        com.example.util.WifiQrEncoder.buildWifiPayload(
+            ssid = ssid,
+            password = password,
+            security = security,
+            hidden = hidden
+        )
+    }
+    val matrixResult = remember(payload) {
+        runCatching { com.example.util.WifiQrEncoder.encode(payload) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Compartilhar Wi-Fi",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = ssid,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                val matrix = matrixResult.getOrNull()
+                if (matrix != null) {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.size(220.dp)
+                    ) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .padding(14.dp)
+                        ) {
+                            val cellSize = minOf(size.width, size.height) / matrix.size.toFloat()
+                            val offsetX = (size.width - cellSize * matrix.size) / 2f
+                            val offsetY = (size.height - cellSize * matrix.size) / 2f
+                            for (y in 0 until matrix.size) {
+                                for (x in 0 until matrix.size) {
+                                    if (matrix.get(x, y)) {
+                                        drawRect(
+                                            color = Color.Black,
+                                            topLeft = Offset(
+                                                offsetX + x * cellSize,
+                                                offsetY + y * cellSize
+                                            ),
+                                            size = androidx.compose.ui.geometry.Size(
+                                                cellSize + 0.5f,
+                                                cellSize + 0.5f
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Aponte a câmera de outro celular para conectar automaticamente (${security.label}).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                } else {
+                    Text(
+                        text = matrixResult.exceptionOrNull()?.localizedMessage
+                            ?: "Não foi possível gerar o QR Code.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onShareText,
+                modifier = Modifier.testTag("wifi_qr_share_text_button")
+            ) {
+                Text("Enviar texto")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Fechar")
             }
         }
     )
