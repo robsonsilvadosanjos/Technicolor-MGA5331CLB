@@ -62,6 +62,16 @@ class RouterWifiApiClient {
         .readTimeout(4500, TimeUnit.MILLISECONDS)
         .build()
 
+    private fun clientFor(config: RouterConfig): OkHttpClient {
+        return if (config.protocol == com.example.model.RouterProtocol.HTTPS &&
+            RouterDiagnosticsEngine.isPrivateLanHost(config.host)
+        ) {
+            NetworkClientProvider.createLanClient(client, config.host)
+        } else {
+            client
+        }
+    }
+
     data class ReadWifiResult(
         val success: Boolean,
         val ssid: String? = null,
@@ -84,7 +94,7 @@ class RouterWifiApiClient {
                 .build()
 
             try {
-                client.newCall(request).execute().use { response ->
+                clientFor(config).newCall(request).execute().use { response ->
                     val server = response.header("Server").orEmpty()
                     val wwwAuth = response.header("WWW-Authenticate").orEmpty()
                     val finalUrl = response.request.url.toString()
@@ -197,7 +207,7 @@ class RouterWifiApiClient {
         }
 
         try {
-            client.newCall(reqBuilder.build()).execute().use { response ->
+            clientFor(config).newCall(reqBuilder.build()).execute().use { response ->
                 val body = readBodySnippet(response, 65_536)
 
                 if (response.code == 401 || response.code == 403) {
@@ -320,7 +330,7 @@ class RouterWifiApiClient {
         }
 
         try {
-            client.newCall(request).execute().use { response ->
+            clientFor(config).newCall(request).execute().use { response ->
                 val body = readBodySnippet(response, 16_384)
                 val bodyLower = body.lowercase()
                 val looksLikeLoginPage = bodyLower.contains("type=\"password\"") &&

@@ -360,7 +360,7 @@ fun QuickEditIpDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Informe o endereço IPv4 ou hostname do gateway local.",
+                    text = "Informe o IPv4, hostname ou URL completa (ex.: https://192.168.0.1).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -370,8 +370,8 @@ fun QuickEditIpDialog(
                         text = it
                         error = null
                     },
-                    label = { Text("Endereço IP") },
-                    placeholder = { Text("192.168.0.1") },
+                    label = { Text("Endereço ou URL") },
+                    placeholder = { Text("https://192.168.0.1") },
                     singleLine = true,
                     isError = error != null,
                     supportingText = error?.let { { Text(it) } },
@@ -411,10 +411,10 @@ fun QuickEditIpDialog(
             Button(
                 onClick = {
                     val trimmed = text.trim()
-                    if (RouterDiagnosticsEngine.isValidHostOrIp(trimmed)) {
+                    if (RouterDiagnosticsEngine.parseEndpointInput(trimmed) != null) {
                         onConfirm(trimmed)
                     } else {
-                        error = "Informe um endereço válido (ex.: 192.168.0.1)"
+                        error = "Informe um endereço válido (ex.: https://192.168.0.1)"
                     }
                 },
                 modifier = Modifier.testTag("quick_edit_ip_confirm")

@@ -29,7 +29,7 @@ enum class DiagnosticsSubTab {
 data class RouterConfig(
     val name: String = "Technicolor MGA5331CLB",
     val host: String = DEFAULT_ROUTER_IP,
-    val protocol: RouterProtocol = RouterProtocol.HTTP,
+    val protocol: RouterProtocol = RouterProtocol.HTTPS,
     val port: Int? = null,
     val desktopModeDefault: Boolean = false
 ) {

@@ -75,8 +75,13 @@ class RouterDiagnosticsEngine {
             }
 
             val startNs = System.nanoTime()
+            val probeClient = if (config.protocol == com.example.model.RouterProtocol.HTTPS && isPrivateLanHost(host)) {
+                NetworkClientProvider.createLanClient(httpClient, host)
+            } else {
+                httpClient
+            }
             try {
-                httpClient.newCall(request).execute().use { response ->
+                probeClient.newCall(request).execute().use { response ->
                     val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
                     val serverHeader = response.header("Server")
                         ?.takeIf { it.isNotBlank() }
@@ -380,6 +385,50 @@ class RouterDiagnosticsEngine {
                 (parts[0] == 192 && parts[1] == 168) ||
                 (parts[0] == 172 && parts[1] in 16..31) ||
                 (parts[0] == 127)
+        }
+
+        data class ParsedEndpointInput(
+            val protocol: com.example.model.RouterProtocol?,
+            val host: String,
+            val port: Int?
+        )
+
+        /**
+         * Parses user input like "192.168.0.1", "https://192.168.0.1", or "http://192.168.0.1:8080/".
+         */
+        fun parseEndpointInput(raw: String): ParsedEndpointInput? {
+            var value = raw.trim()
+            if (value.isEmpty()) return null
+
+            var protocol: com.example.model.RouterProtocol? = null
+            when {
+                value.startsWith("https://", ignoreCase = true) -> {
+                    protocol = com.example.model.RouterProtocol.HTTPS
+                    value = value.substring(8)
+                }
+                value.startsWith("http://", ignoreCase = true) -> {
+                    protocol = com.example.model.RouterProtocol.HTTP
+                    value = value.substring(7)
+                }
+            }
+
+            // Strip path/query/fragment if pasted from browser
+            value = value.substringBefore('/').substringBefore('?').substringBefore('#').trim()
+            if (value.isEmpty()) return null
+
+            var port: Int? = null
+            val hostPart = if (':' in value) {
+                val idx = value.lastIndexOf(':')
+                val portStr = value.substring(idx + 1)
+                val parsedPort = portStr.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+                port = parsedPort
+                value.substring(0, idx).trim()
+            } else {
+                value
+            }
+
+            if (!isValidHostOrIp(hostPart)) return null
+            return ParsedEndpointInput(protocol = protocol, host = hostPart, port = port)
         }
 
         fun deriveSubnetPrefix(primaryIp: String?, fallbackIp: String?): String {

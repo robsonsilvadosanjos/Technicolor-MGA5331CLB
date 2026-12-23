@@ -105,4 +105,25 @@ class ExampleUnitTest {
         assertFalse(com.example.data.AppUpdateChecker.isVersionNewer("v1.0.0", "1.0"))
         assertFalse(com.example.data.AppUpdateChecker.isVersionNewer("0.9.5", "1.0"))
     }
+
+    @Test
+    fun defaultsToHttpsAndParsesFullRouterUrls() {
+        val defaultConfig = com.example.model.RouterConfig()
+        assertEquals("https://192.168.0.1", defaultConfig.baseUrl)
+        assertEquals(com.example.model.RouterProtocol.HTTPS, defaultConfig.protocol)
+
+        val httpsParsed = RouterDiagnosticsEngine.parseEndpointInput("https://192.168.0.1/")
+        assertNotNull(httpsParsed)
+        assertEquals(com.example.model.RouterProtocol.HTTPS, httpsParsed?.protocol)
+        assertEquals("192.168.0.1", httpsParsed?.host)
+        assertNull(httpsParsed?.port)
+
+        val httpPortParsed = RouterDiagnosticsEngine.parseEndpointInput("http://192.168.0.1:8080/login")
+        assertNotNull(httpPortParsed)
+        assertEquals(com.example.model.RouterProtocol.HTTP, httpPortParsed?.protocol)
+        assertEquals("192.168.0.1", httpPortParsed?.host)
+        assertEquals(8080, httpPortParsed?.port)
+
+        assertNull(RouterDiagnosticsEngine.parseEndpointInput("https://999.999.0.1"))
+    }
 }

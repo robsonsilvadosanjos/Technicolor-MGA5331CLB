@@ -50,9 +50,9 @@ class RouterPreferencesRepository(private val context: Context) {
             }
         }
         .map { prefs ->
-        val protocolName = prefs[Keys.ROUTER_PROTOCOL] ?: RouterProtocol.HTTP.name
+        val protocolName = prefs[Keys.ROUTER_PROTOCOL] ?: RouterProtocol.HTTPS.name
         val protocol = runCatching { RouterProtocol.valueOf(protocolName) }
-            .getOrDefault(RouterProtocol.HTTP)
+            .getOrDefault(RouterProtocol.HTTPS)
         val themeName = prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name
         val themeMode = runCatching { ThemeMode.valueOf(themeName) }
             .getOrDefault(ThemeMode.DARK)

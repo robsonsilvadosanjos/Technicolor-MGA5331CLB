@@ -420,12 +420,18 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateGatewayIp(newHost: String) {
-        val clean = newHost.trim()
-        if (!RouterDiagnosticsEngine.isValidHostOrIp(clean)) {
-            _messages.tryEmit("Endereço IP ou host inválido")
+        val parsed = RouterDiagnosticsEngine.parseEndpointInput(newHost)
+        if (parsed == null) {
+            _messages.tryEmit("Endereço IP ou URL inválida")
             return
         }
-        saveRouterConfig(_uiState.value.config.copy(host = clean))
+        val current = _uiState.value.config
+        val updated = current.copy(
+            host = parsed.host,
+            protocol = parsed.protocol ?: current.protocol,
+            port = parsed.port ?: if (parsed.protocol != null && current.port == current.protocol.defaultPort) null else current.port
+        )
+        saveRouterConfig(updated)
     }
 
     fun toggleProtocol() {
@@ -449,7 +455,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     fun resetToDefaultRouter() {
         viewModelScope.launch {
             preferencesRepository.resetRouterToDefault()
-            _messages.tryEmit("Restaurado para http://192.168.0.1")
+            _messages.tryEmit("Restaurado para https://192.168.0.1")
         }
     }
 

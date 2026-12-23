@@ -310,13 +310,13 @@ fun SettingsScreen(
 
                         Button(
                             onClick = {
-                                val cleanHost = host.trim()
-                                if (!RouterDiagnosticsEngine.isValidHostOrIp(cleanHost)) {
-                                    hostError = "Informe um endereço IPv4 ou host válido"
+                                val parsedInput = RouterDiagnosticsEngine.parseEndpointInput(host)
+                                if (parsedInput == null) {
+                                    hostError = "Informe um endereço IPv4, host ou URL válida (ex.: https://192.168.0.1)"
                                     return@Button
                                 }
                                 val parsedPort = if (portText.isBlank()) {
-                                    null
+                                    parsedInput.port
                                 } else {
                                     portText.toIntOrNull()?.takeIf { it in 1..65535 }
                                 }
@@ -324,11 +324,15 @@ fun SettingsScreen(
                                     portError = "Porta inválida (1 a 65535)"
                                     return@Button
                                 }
+                                val finalProtocol = parsedInput.protocol ?: protocol
+                                host = parsedInput.host
+                                protocol = finalProtocol
+                                portText = parsedPort?.toString().orEmpty()
                                 onSaveConfig(
                                     RouterConfig(
                                         name = name.trim().ifBlank { "Technicolor MGA5331CLB" },
-                                        host = cleanHost,
-                                        protocol = protocol,
+                                        host = parsedInput.host,
+                                        protocol = finalProtocol,
                                         port = parsedPort,
                                         desktopModeDefault = desktopDefault
                                     )
@@ -348,7 +352,7 @@ fun SettingsScreen(
                             onClick = {
                                 name = "Technicolor MGA5331CLB"
                                 host = RouterConfig.DEFAULT_ROUTER_IP
-                                protocol = RouterProtocol.HTTP
+                                protocol = RouterProtocol.HTTPS
                                 portText = ""
                                 desktopDefault = false
                                 hostError = null
