@@ -120,7 +120,9 @@ fun WebAdminScreen(
     var pendingSsl by remember { mutableStateOf<PendingSslPrompt?>(null) }
     var showEditIpDialog by remember { mutableStateOf(false) }
 
-    val mobileUa = remember { WebSettings.getDefaultUserAgent(context) }
+    val mobileUa = remember {
+        runCatching { WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
+    }
     val desktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
@@ -310,7 +312,7 @@ fun WebAdminScreen(
                             onClick = {
                                 desktopMode = !desktopMode
                                 webViewRef?.settings?.apply {
-                                    userAgentString = if (desktopMode) desktopUa else mobileUa
+                                    userAgentString = if (desktopMode) desktopUa else mobileUa.ifBlank { null }
                                     useWideViewPort = desktopMode
                                     loadWithOverviewMode = desktopMode
                                 }
@@ -375,92 +377,99 @@ fun WebAdminScreen(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
                 factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            builtInZoomControls = true
-                            displayZoomControls = false
-                            setSupportZoom(true)
-                            useWideViewPort = desktopMode
-                            loadWithOverviewMode = desktopMode
-                            userAgentString = if (desktopMode) desktopUa else mobileUa
-                            allowFileAccess = false
-                            allowContentAccess = false
-                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        }
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                progress = newProgress
-                                isLoading = newProgress < 100
+                    runCatching {
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                builtInZoomControls = true
+                                displayZoomControls = false
+                                setSupportZoom(true)
+                                useWideViewPort = desktopMode
+                                loadWithOverviewMode = desktopMode
+                                val ua = if (desktopMode) desktopUa else mobileUa
+                                if (ua.isNotBlank()) userAgentString = ua
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             }
-                        }
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                isLoading = true
-                                pageError = null
-                                if (url != null) currentUrl = url
-                                canGoBack = view?.canGoBack() == true
-                                canGoForward = view?.canGoForward() == true
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    progress = newProgress
+                                    isLoading = newProgress < 100
+                                }
                             }
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                    isLoading = true
+                                    pageError = null
+                                    if (url != null) currentUrl = url
+                                    canGoBack = view?.canGoBack() == true
+                                    canGoForward = view?.canGoForward() == true
+                                }
 
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                isLoading = false
-                                if (url != null) currentUrl = url
-                                canGoBack = view?.canGoBack() == true
-                                canGoForward = view?.canGoForward() == true
-                            }
-
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                error: WebResourceError?
-                            ) {
-                                if (request?.isForMainFrame == true) {
+                                override fun onPageFinished(view: WebView?, url: String?) {
                                     isLoading = false
-                                    pageError = error?.description?.toString()
-                                        ?: "Sem resposta do roteador."
+                                    if (url != null) currentUrl = url
+                                    canGoBack = view?.canGoBack() == true
+                                    canGoForward = view?.canGoForward() == true
                                 }
-                            }
 
-                            override fun onReceivedHttpAuthRequest(
-                                view: WebView?,
-                                handler: HttpAuthHandler?,
-                                host: String?,
-                                realm: String?
-                            ) {
-                                if (handler != null) {
-                                    pendingAuth = PendingHttpAuth(
-                                        host = host ?: config.host,
-                                        realm = realm,
-                                        handler = handler
-                                    )
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?
+                                ) {
+                                    if (request?.isForMainFrame == true) {
+                                        isLoading = false
+                                        pageError = error?.description?.toString()
+                                            ?: "Sem resposta do roteador."
+                                    }
                                 }
-                            }
 
-                            override fun onReceivedSslError(
-                                view: WebView?,
-                                handler: SslErrorHandler?,
-                                error: SslError?
-                            ) {
-                                if (handler == null) return
-                                val host = runCatching { Uri.parse(error?.url).host }.getOrNull()
-                                if (RouterDiagnosticsEngine.isPrivateLanHost(host)) {
-                                    pendingSsl = PendingSslPrompt(
-                                        host = host ?: config.host,
-                                        handler = handler
-                                    )
-                                } else {
-                                    handler.cancel()
+                                override fun onReceivedHttpAuthRequest(
+                                    view: WebView?,
+                                    handler: HttpAuthHandler?,
+                                    host: String?,
+                                    realm: String?
+                                ) {
+                                    if (handler != null) {
+                                        pendingAuth = PendingHttpAuth(
+                                            host = host ?: config.host,
+                                            realm = realm,
+                                            handler = handler
+                                        )
+                                    }
+                                }
+
+                                override fun onReceivedSslError(
+                                    view: WebView?,
+                                    handler: SslErrorHandler?,
+                                    error: SslError?
+                                ) {
+                                    if (handler == null) return
+                                    val host = runCatching { Uri.parse(error?.url).host }.getOrNull()
+                                    if (RouterDiagnosticsEngine.isPrivateLanHost(host)) {
+                                        pendingSsl = PendingSslPrompt(
+                                            host = host ?: config.host,
+                                            handler = handler
+                                        )
+                                    } else {
+                                        handler.cancel()
+                                    }
                                 }
                             }
+                            loadUrl(baseUrl)
+                            webViewRef = this
                         }
-                        loadUrl(baseUrl)
-                        webViewRef = this
+                    }.getOrElse { err ->
+                        isLoading = false
+                        pageError = "Android System WebView indisponível (${err.localizedMessage ?: "erro ao inicializar"})."
+                        android.view.View(ctx)
                     }
                 },
                 modifier = Modifier.fillMaxSize()

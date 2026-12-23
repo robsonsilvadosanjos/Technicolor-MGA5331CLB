@@ -84,6 +84,11 @@
     <string name="theme_light">Claro</string>
     <string name="settings_security_tips">Dicas de segurança</string>
     <string name="settings_share_report">Compartilhar diagnóstico</string>
+    <string name="settings_updates_title">Atualizações do aplicativo</string>
+    <string name="settings_check_updates">Procurar atualização</string>
+    <string name="settings_checking_updates">Verificando…</string>
+    <string name="settings_update_repo_label">Repositório GitHub (opcional)</string>
+    <string name="settings_open_release">Abrir atualização</string>
     <string name="msg_settings_saved">Configuração salva</string>
     <string name="msg_invalid_ip">Informe um endereço IPv4 ou host válido</string>
     <string name="msg_invalid_port">Porta inválida (1 a 65535)</string>

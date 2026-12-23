@@ -27,7 +27,7 @@ enum class DiagnosticsSubTab {
 }
 
 data class RouterConfig(
-    val name: String = "Roteador Principal",
+    val name: String = "Technicolor MGA5331CLB",
     val host: String = DEFAULT_ROUTER_IP,
     val protocol: RouterProtocol = RouterProtocol.HTTP,
     val port: Int? = null,
@@ -242,12 +242,36 @@ data class WifiConfigUiState(
     val pendingWebAdminUrl: String? = null
 )
 
+enum class UpdateCheckStatus {
+    IDLE,
+    CHECKING,
+    UP_TO_DATE,
+    UPDATE_AVAILABLE,
+    NO_RELEASES,
+    NOT_CONFIGURED,
+    ERROR
+}
+
+data class AppUpdateCheckResult(
+    val status: UpdateCheckStatus = UpdateCheckStatus.IDLE,
+    val currentVersion: String = "1.0",
+    val latestVersion: String? = null,
+    val releaseTitle: String? = null,
+    val releaseNotes: String? = null,
+    val releaseUrl: String? = null,
+    val message: String = "",
+    val checkedAtMillis: Long = 0L
+)
+
 data class RouterUiState(
     val config: RouterConfig = RouterConfig(),
     val themeMode: ThemeMode = ThemeMode.DARK,
     val networkInfo: NetworkInfo = NetworkInfo(),
     val probeResult: RouterProbeResult = RouterProbeResult(),
     val isRefreshing: Boolean = false,
+    // App Updates
+    val updateRepoSlug: String = "robsonsilvadosanjos/Technicolor-MGA5331CLB",
+    val updateCheckResult: AppUpdateCheckResult = AppUpdateCheckResult(),
     // Wi-Fi settings
     val wifiConfigState: WifiConfigUiState = WifiConfigUiState(),
     // Diagnostics

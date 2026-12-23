@@ -38,11 +38,11 @@ class NetworkInspector(private val context: Context) {
         return fine || coarse
     }
 
-    fun readCurrentNetworkInfo(): NetworkInfo {
-        val cm = connectivityManager ?: return NetworkInfo()
-        val activeNetwork: Network = cm.activeNetwork ?: return NetworkInfo()
-        val caps: NetworkCapabilities = cm.getNetworkCapabilities(activeNetwork) ?: return NetworkInfo()
-        val linkProps: LinkProperties? = cm.getLinkProperties(activeNetwork)
+    fun readCurrentNetworkInfo(): NetworkInfo = runCatching {
+        val cm = connectivityManager ?: return@runCatching NetworkInfo()
+        val activeNetwork: Network = cm.activeNetwork ?: return@runCatching NetworkInfo()
+        val caps: NetworkCapabilities = cm.getNetworkCapabilities(activeNetwork) ?: return@runCatching NetworkInfo()
+        val linkProps: LinkProperties? = runCatching { cm.getLinkProperties(activeNetwork) }.getOrNull()
 
         val kind = when {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> ConnectionKind.VPN
@@ -81,12 +81,12 @@ class NetworkInspector(private val context: Context) {
         val upMbps = caps.linkUpstreamBandwidthKbps.takeIf { it > 0 }?.let { it / 1000 }
 
         val wifiDetails = if (kind == ConnectionKind.WIFI) {
-            extractWifiDetails(caps)
+            runCatching { extractWifiDetails(caps) }.getOrNull()
         } else {
             null
         }
 
-        return NetworkInfo(
+        NetworkInfo(
             isConnected = true,
             hasInternet = hasInternet,
             connectionKind = kind,
@@ -99,7 +99,7 @@ class NetworkInspector(private val context: Context) {
             upstreamMbps = upMbps,
             wifiDetails = wifiDetails
         )
-    }
+    }.getOrDefault(NetworkInfo())
 
     @Suppress("DEPRECATION")
     private fun extractWifiDetails(caps: NetworkCapabilities): WifiDetails {

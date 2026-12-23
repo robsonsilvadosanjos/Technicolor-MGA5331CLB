@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppTab
@@ -129,7 +130,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val viewModel: RouterViewModel = viewModel()
+            val viewModel: RouterViewModel = viewModel(
+                factory = ViewModelProvider.AndroidViewModelFactory.getInstance(application)
+            )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val darkTheme = when (uiState.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -138,9 +141,8 @@ class MainActivity : ComponentActivity() {
             }
             val view = LocalView.current
             DisposableEffect(view, darkTheme) {
-                val window = (view.context as? ComponentActivity)?.window
-                if (window != null) {
-                    val controller = WindowCompat.getInsetsController(window, view)
+                runCatching {
+                    val controller = WindowCompat.getInsetsController(this@MainActivity.window, view)
                     controller.isAppearanceLightStatusBars = !darkTheme
                     controller.isAppearanceLightNavigationBars = !darkTheme
                 }
@@ -388,9 +390,12 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                                 AppTab.SETTINGS -> SettingsScreen(
                                     config = uiState.config,
                                     themeMode = uiState.themeMode,
+                                    updateRepoSlug = uiState.updateRepoSlug,
+                                    updateCheckResult = uiState.updateCheckResult,
                                     onSaveConfig = viewModel::saveRouterConfig,
                                     onResetDefault = viewModel::resetToDefaultRouter,
                                     onSelectTheme = viewModel::setThemeMode,
+                                    onCheckForUpdates = viewModel::checkForAppUpdates,
                                     onBuildReport = viewModel::buildShareReport
                                 )
                                 AppTab.WEB_ADMIN -> Unit

@@ -59,10 +59,20 @@ class RouterDiagnosticsEngine {
             val p80Open = port80Latency != null
             val p443Open = port443Latency != null
 
-            val request = Request.Builder()
-                .url(config.baseUrl)
-                .header("User-Agent", "MeuRoteadorApp/1.0")
-                .build()
+            val request = runCatching {
+                Request.Builder()
+                    .url(config.baseUrl)
+                    .header("User-Agent", "MeuRoteadorApp/1.0")
+                    .build()
+            }.getOrElse {
+                return@withContext RouterProbeResult(
+                    status = ProbeStatus.UNREACHABLE,
+                    openPort80 = p80Open,
+                    openPort443 = p443Open,
+                    errorDetail = "Endereço configurado inválido: ${config.baseUrl}",
+                    checkedAtMillis = System.currentTimeMillis()
+                )
+            }
 
             val startNs = System.nanoTime()
             try {
@@ -132,6 +142,14 @@ class RouterDiagnosticsEngine {
                         checkedAtMillis = System.currentTimeMillis()
                     )
                 }
+            } catch (e: Exception) {
+                RouterProbeResult(
+                    status = ProbeStatus.UNREACHABLE,
+                    openPort80 = p80Open,
+                    openPort443 = p443Open,
+                    errorDetail = e.localizedMessage ?: "Não foi possível consultar o roteador.",
+                    checkedAtMillis = System.currentTimeMillis()
+                )
             }
         }
 
@@ -158,6 +176,15 @@ class RouterDiagnosticsEngine {
                     latencyMs = null,
                     success = false,
                     error = friendlyNetworkError(e)
+                )
+            } catch (e: Exception) {
+                PingSample(
+                    sequence = sequence,
+                    host = host,
+                    port = port,
+                    latencyMs = null,
+                    success = false,
+                    error = e.localizedMessage ?: "Falha de rede"
                 )
             }
         }
@@ -296,7 +323,7 @@ class RouterDiagnosticsEngine {
                 socket.connect(InetSocketAddress(host, port), timeoutMs)
             }
             ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
-        } catch (_: IOException) {
+        } catch (_: Exception) {
             null
         }
     }

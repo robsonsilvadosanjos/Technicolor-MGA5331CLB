@@ -127,7 +127,7 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Hero Banner Card
-            item {
+            item(key = "hero") {
                 RouterHeroCard(
                     routerName = config.name,
                     routerUrl = config.baseUrl,
@@ -142,8 +142,8 @@ fun DashboardScreen(
             }
 
             // Gateway mismatch alert
-            if (gatewayMismatch && detectedGateway != null) {
-                item {
+            if (gatewayMismatch) {
+                item(key = "gateway_mismatch") {
                     AnimatedVisibility(
                         visible = true,
                         enter = fadeIn(tween(220)),
@@ -205,7 +205,7 @@ fun DashboardScreen(
             }
 
             // Quick Actions Row
-            item {
+            item(key = "quick_actions") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -238,7 +238,7 @@ fun DashboardScreen(
             }
 
             // Key live telemetry strip
-            item {
+            item(key = "telemetry_strip") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -287,7 +287,7 @@ fun DashboardScreen(
             }
 
             // Router response detail card
-            item {
+            item(key = "router_response") {
                 SectionTitle(
                     title = stringResource(R.string.section_router_response),
                     icon = Icons.Default.Http
@@ -340,7 +340,7 @@ fun DashboardScreen(
                         if (probe.checkedAtMillis > 0L) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             val formattedTime = remember(probe.checkedAtMillis) {
-                                SimpleDateFormat("HH:mm:ss", Locale("pt", "BR"))
+                                SimpleDateFormat("HH:mm:ss", Locale.forLanguageTag("pt-BR"))
                                     .format(Date(probe.checkedAtMillis))
                             }
                             KeyValueRow(
@@ -361,7 +361,11 @@ fun DashboardScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = probe.errorDetail,
+                                    text = if (probe.status == ProbeStatus.UNREACHABLE) {
+                                        "${probe.errorDetail}\nDica: conecte o celular ao Wi-Fi do ${config.name} (${config.host})."
+                                    } else {
+                                        probe.errorDetail
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (probe.sslUntrusted) {
                                         MaterialTheme.colorScheme.onTertiaryContainer
@@ -379,7 +383,7 @@ fun DashboardScreen(
             // Wi-Fi Signal Card (when on Wi-Fi)
             val wifi = net.wifiDetails
             if (net.connectionKind == ConnectionKind.WIFI && wifi != null) {
-                item {
+                item(key = "wifi_signal") {
                     SectionTitle(
                         title = stringResource(R.string.section_wifi_signal),
                         icon = Icons.Default.Wifi
@@ -509,7 +513,7 @@ fun DashboardScreen(
             }
 
             // Current Network Details Card
-            item {
+            item(key = "network_info") {
                 SectionTitle(
                     title = stringResource(R.string.section_network_info),
                     icon = if (net.isConnected) Icons.Default.Lan else Icons.Default.WifiOff
@@ -627,7 +631,7 @@ private fun RouterHeroCard(
                 .height(216.dp)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.img_router_hero_1798054879791),
+                painter = painterResource(id = R.drawable.img_router_hero),
                 contentDescription = "Ilustração do roteador Wi-Fi",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

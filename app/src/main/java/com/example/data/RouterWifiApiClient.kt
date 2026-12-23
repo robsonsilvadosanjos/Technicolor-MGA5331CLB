@@ -103,6 +103,8 @@ class RouterWifiApiClient {
                     }
 
                     val vendorHint = when {
+                        combined.contains("mga5331") || combined.contains("technicolor") ||
+                            combined.contains("vantiva") -> "Technicolor MGA5331CLB"
                         combined.contains("intelbras") -> "Intelbras"
                         combined.contains("tp-link") || combined.contains("tplink") -> "TP-Link"
                         combined.contains("mercusys") -> "Mercusys"

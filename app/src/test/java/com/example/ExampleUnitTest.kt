@@ -92,4 +92,17 @@ class ExampleUnitTest {
         )
         assertEquals(16, RouterWifiApiClient.generateStrongPassword(16).length)
     }
+
+    @Test
+    fun checksUpdateRepoAndVersionComparison() {
+        assertTrue(com.example.data.AppUpdateChecker.isValidRepoSlug("usuario/meu-roteador"))
+        assertTrue(com.example.data.AppUpdateChecker.isValidRepoSlug("https://github.com/usuario/meu-roteador/"))
+        assertFalse(com.example.data.AppUpdateChecker.isValidRepoSlug("usuario/repo/extra"))
+        assertFalse(com.example.data.AppUpdateChecker.isValidRepoSlug("so-um-nome"))
+
+        assertTrue(com.example.data.AppUpdateChecker.isVersionNewer("v1.1.0", "1.0"))
+        assertTrue(com.example.data.AppUpdateChecker.isVersionNewer("2.0", "1.9.9"))
+        assertFalse(com.example.data.AppUpdateChecker.isVersionNewer("v1.0.0", "1.0"))
+        assertFalse(com.example.data.AppUpdateChecker.isVersionNewer("0.9.5", "1.0"))
+    }
 }

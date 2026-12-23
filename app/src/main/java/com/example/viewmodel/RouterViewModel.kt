@@ -4,10 +4,13 @@ import android.app.Application
 import android.net.ConnectivityManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
+import com.example.data.AppUpdateChecker
 import com.example.data.NetworkInspector
 import com.example.data.RouterDiagnosticsEngine
 import com.example.data.RouterPreferencesRepository
 import com.example.data.RouterWifiApiClient
+import com.example.model.AppUpdateCheckResult
 import com.example.model.DiagnosticsSubTab
 import com.example.model.PingSample
 import com.example.model.PingStats
@@ -17,6 +20,7 @@ import com.example.model.RouterProbeResult
 import com.example.model.RouterProtocol
 import com.example.model.RouterUiState
 import com.example.model.ThemeMode
+import com.example.model.UpdateCheckStatus
 import com.example.model.WifiBand
 import com.example.model.WifiSecurityMode
 import com.example.model.WifiUpdatePayload
@@ -41,6 +45,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     private val networkInspector = NetworkInspector(application)
     private val diagnosticsEngine = RouterDiagnosticsEngine()
     private val wifiApiClient = RouterWifiApiClient()
+    private val updateChecker = AppUpdateChecker()
 
     private val _uiState = MutableStateFlow(RouterUiState())
     val uiState: StateFlow<RouterUiState> = _uiState.asStateFlow()
@@ -56,45 +61,59 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     private var dnsJob: Job? = null
     private var initialProbeDone = false
 
+    private val callbackLock = Any()
+
     init {
         viewModelScope.launch {
-            preferencesRepository.preferencesFlow.collect { stored ->
-                val previousHost = _uiState.value.config.host
-                val previousProtocol = _uiState.value.config.protocol
-                val previousPort = _uiState.value.config.port
+            preferencesRepository.preferencesFlow
+                .collect { stored ->
+                    val previousHost = _uiState.value.config.host
+                    val previousProtocol = _uiState.value.config.protocol
+                    val previousPort = _uiState.value.config.port
 
-                _uiState.update { current ->
-                    val shouldUpdatePingTarget =
-                        !current.isPinging && (current.pingTargetHost == previousHost || current.pingSamples.isEmpty())
-                    current.copy(
-                        config = stored.config,
-                        themeMode = stored.themeMode,
-                        pingTargetHost = if (shouldUpdatePingTarget) stored.config.host else current.pingTargetHost,
-                        pingTargetPort = if (shouldUpdatePingTarget) stored.config.effectivePort else current.pingTargetPort
-                    )
-                }
+                    _uiState.update { current ->
+                        val shouldUpdatePingTarget =
+                            !current.isPinging && (current.pingTargetHost == previousHost || current.pingSamples.isEmpty())
+                        current.copy(
+                            config = stored.config,
+                            themeMode = stored.themeMode,
+                            updateRepoSlug = stored.updateRepoSlug,
+                            updateCheckResult = if (current.updateCheckResult.status == UpdateCheckStatus.IDLE) {
+                                current.updateCheckResult.copy(
+                                    currentVersion = BuildConfig.VERSION_NAME,
+                                    checkedAtMillis = stored.lastUpdateCheckMillis
+                                )
+                            } else {
+                                current.updateCheckResult
+                            },
+                            pingTargetHost = if (shouldUpdatePingTarget) stored.config.host else current.pingTargetHost,
+                            pingTargetPort = if (shouldUpdatePingTarget) stored.config.effectivePort else current.pingTargetPort
+                        )
+                    }
 
-                if (!initialProbeDone ||
-                    previousHost != stored.config.host ||
-                    previousProtocol != stored.config.protocol ||
-                    previousPort != stored.config.port
-                ) {
-                    initialProbeDone = true
-                    refreshNetworkAndProbe()
+                    if (!initialProbeDone ||
+                        previousHost != stored.config.host ||
+                        previousProtocol != stored.config.protocol ||
+                        previousPort != stored.config.port
+                    ) {
+                        initialProbeDone = true
+                        refreshNetworkAndProbe()
+                    }
                 }
-            }
         }
 
         networkCallback = networkInspector.registerNetworkCallback {
-            networkDebounceJob?.cancel()
-            networkDebounceJob = viewModelScope.launch {
-                delay(500L)
-                val info = withContext(Dispatchers.IO) {
-                    networkInspector.readCurrentNetworkInfo()
-                }
-                _uiState.update { current ->
-                    if (current.networkInfo == info) current
-                    else current.copy(networkInfo = info)
+            synchronized(callbackLock) {
+                networkDebounceJob?.cancel()
+                networkDebounceJob = viewModelScope.launch {
+                    delay(500L)
+                    val info = withContext(Dispatchers.IO) {
+                        networkInspector.readCurrentNetworkInfo()
+                    }
+                    _uiState.update { current ->
+                        if (current.networkInfo == info) current
+                        else current.copy(networkInfo = info)
+                    }
                 }
             }
         }
@@ -102,7 +121,10 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
-        networkDebounceJob?.cancel()
+        synchronized(callbackLock) {
+            networkDebounceJob?.cancel()
+            networkDebounceJob = null
+        }
         networkInspector.unregisterNetworkCallback(networkCallback)
         pingJob?.cancel()
         portScanJob?.cancel()
@@ -428,6 +450,36 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             preferencesRepository.resetRouterToDefault()
             _messages.tryEmit("Restaurado para http://192.168.0.1")
+        }
+    }
+
+    fun checkForAppUpdates(repoSlugInput: String) {
+        val normalized = AppUpdateChecker.normalizeRepoSlug(repoSlugInput)
+        viewModelScope.launch {
+            if (normalized.isEmpty() || AppUpdateChecker.isValidRepoSlug(normalized)) {
+                preferencesRepository.saveUpdateRepoSlug(normalized)
+            }
+            _uiState.update {
+                it.copy(
+                    updateRepoSlug = normalized,
+                    updateCheckResult = it.updateCheckResult.copy(
+                        status = UpdateCheckStatus.CHECKING,
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        message = "Verificando atualizações…"
+                    )
+                )
+            }
+            val result = updateChecker.checkLatestRelease(normalized)
+            if (result.status == UpdateCheckStatus.UP_TO_DATE ||
+                result.status == UpdateCheckStatus.UPDATE_AVAILABLE
+            ) {
+                preferencesRepository.saveLastUpdateCheckMillis(result.checkedAtMillis)
+            }
+            _uiState.update {
+                it.copy(
+                    updateCheckResult = result
+                )
+            }
         }
     }
 

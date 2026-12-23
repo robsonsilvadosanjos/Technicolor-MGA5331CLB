@@ -45,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -436,7 +437,7 @@ fun WifiConfigScreen(
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = showSecurityMenu)
                                 },
                                 modifier = Modifier
-                                    .menuAnchor()
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                     .fillMaxWidth()
                                     .testTag("wifi_security_dropdown")
                             )
@@ -543,7 +544,7 @@ fun WifiConfigScreen(
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = showChannelMenu)
                                 },
                                 modifier = Modifier
-                                    .menuAnchor()
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                     .fillMaxWidth()
                                     .testTag("wifi_channel_dropdown")
                             )
