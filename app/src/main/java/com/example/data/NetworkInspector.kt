@@ -38,6 +38,14 @@ class NetworkInspector(private val context: Context) {
         return fine || coarse
     }
 
+    fun hasLocalNetworkPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < 37) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_LOCAL_NETWORK
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun readCurrentNetworkInfo(): NetworkInfo = runCatching {
         val cm = connectivityManager ?: return@runCatching NetworkInfo()
         val activeNetwork: Network = cm.activeNetwork ?: return@runCatching NetworkInfo()

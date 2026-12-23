@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.HttpAuthHandler
 import android.webkit.SslErrorHandler
@@ -97,6 +98,8 @@ private data class PendingSslPrompt(
 fun WebAdminScreen(
     config: RouterConfig,
     isActiveTab: Boolean,
+    hasLocalNetworkPermission: Boolean = true,
+    onRequestLocalNetworkPermission: () -> Unit = {},
     overrideUrl: String? = null,
     onOverrideUrlConsumed: () -> Unit = {},
     onToggleProtocol: () -> Unit,
@@ -133,6 +136,17 @@ fun WebAdminScreen(
             pageError = null
             currentUrl = baseUrl
             webViewRef?.loadUrl(baseUrl)
+        }
+    }
+
+    // Automatically reload when Android 17 local network permission is granted
+    LaunchedEffect(hasLocalNetworkPermission) {
+        if (hasLocalNetworkPermission &&
+            (pageError?.contains("ERR_LOCAL_NETWORK_PERMISSION_MISSING", ignoreCase = true) == true || pageError != null)
+        ) {
+            pageError = null
+            val target = currentUrl.ifBlank { baseUrl }
+            webViewRef?.loadUrl(target)
         }
     }
 
@@ -476,6 +490,9 @@ fun WebAdminScreen(
             )
 
             if (pageError != null) {
+                val isLocalPermError = !hasLocalNetworkPermission ||
+                    pageError?.contains("ERR_LOCAL_NETWORK_PERMISSION_MISSING", ignoreCase = true) == true
+
                 Surface(
                     color = MaterialTheme.colorScheme.background,
                     modifier = Modifier.fillMaxSize()
@@ -492,25 +509,37 @@ fun WebAdminScreen(
                             modifier = Modifier
                                 .size(68.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.errorContainer)
+                                .background(
+                                    if (isLocalPermError) MaterialTheme.colorScheme.tertiaryContainer
+                                    else MaterialTheme.colorScheme.errorContainer
+                                )
                         ) {
                             Icon(
-                                imageVector = Icons.Default.WifiOff,
+                                imageVector = if (isLocalPermError) Icons.Default.Lock else Icons.Default.WifiOff,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = if (isLocalPermError) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(32.dp)
                             )
                         }
                         Spacer(modifier = Modifier.height(18.dp))
                         Text(
-                            text = stringResource(R.string.web_offline_title),
+                            text = if (isLocalPermError) {
+                                "Permissão de rede local necessária"
+                            } else {
+                                stringResource(R.string.web_offline_title)
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = stringResource(R.string.web_offline_hint, config.host),
+                            text = if (isLocalPermError) {
+                                "O Android 17 bloqueia o acesso a ${config.host} até você liberar a permissão \"Dispositivos próximos\" (rede local) para este app."
+                            } else {
+                                stringResource(R.string.web_offline_hint, config.host)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -529,37 +558,73 @@ fun WebAdminScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(22.dp))
-                        Button(
-                            onClick = {
-                                pageError = null
-                                webViewRef?.loadUrl(baseUrl)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth(0.75f)
-                                .testTag("web_retry_button")
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.retry))
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = onToggleProtocol,
-                            modifier = Modifier
-                                .fillMaxWidth(0.75f)
-                                .testTag("web_switch_protocol_offline")
-                        ) {
-                            val alt = if (config.protocol == RouterProtocol.HTTP) "HTTPS" else "HTTP"
-                            Text("Tentar com $alt")
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl))
-                                runCatching { context.startActivity(intent) }
+                        if (isLocalPermError) {
+                            Button(
+                                onClick = onRequestLocalNetworkPermission,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.8f)
+                                    .testTag("web_grant_local_network_button")
+                            ) {
+                                Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Permitir rede local")
                             }
-                        ) {
-                            Text(stringResource(R.string.web_open_external))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                    }
+                                    runCatching { context.startActivity(intent) }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth(0.8f)
+                                    .testTag("web_open_app_settings_button")
+                            ) {
+                                Text("Abrir permissões do app")
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(
+                                onClick = {
+                                    pageError = null
+                                    webViewRef?.loadUrl(baseUrl)
+                                }
+                            ) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    pageError = null
+                                    webViewRef?.loadUrl(baseUrl)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth(0.75f)
+                                    .testTag("web_retry_button")
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.retry))
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = onToggleProtocol,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.75f)
+                                    .testTag("web_switch_protocol_offline")
+                            ) {
+                                val alt = if (config.protocol == RouterProtocol.HTTP) "HTTPS" else "HTTP"
+                                Text("Tentar com $alt")
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl))
+                                    runCatching { context.startActivity(intent) }
+                                }
+                            ) {
+                                Text(stringResource(R.string.web_open_external))
+                            }
                         }
                     }
                 }

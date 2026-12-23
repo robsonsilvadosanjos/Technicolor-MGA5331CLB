@@ -88,6 +88,8 @@ import java.util.Locale
 @Composable
 fun DashboardScreen(
     uiState: RouterUiState,
+    hasLocalNetworkPermission: Boolean = true,
+    onRequestLocalNetworkPermission: () -> Unit = {},
     onRefresh: () -> Unit,
     onOpenWifiConfig: () -> Unit,
     onOpenWebAdmin: () -> Unit,
@@ -139,6 +141,55 @@ fun DashboardScreen(
                     onRefresh = onRefresh,
                     onOpenWebAdmin = onOpenWebAdmin
                 )
+            }
+
+            // Local Network Permission banner (Android 17 / API 37+)
+            if (!hasLocalNetworkPermission) {
+                item(key = "local_network_permission") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Permissão de rede local necessária para conectar ao roteador (${config.host}) no Android 17.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.End,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Button(
+                                    onClick = onRequestLocalNetworkPermission,
+                                    modifier = Modifier.testTag("dashboard_request_local_network_button")
+                                ) {
+                                    Text("Permitir rede local")
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Gateway mismatch alert

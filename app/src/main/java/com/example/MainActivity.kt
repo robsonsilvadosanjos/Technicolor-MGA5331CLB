@@ -1,10 +1,15 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -57,14 +62,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppTab
@@ -159,12 +169,67 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MeuRoteadorApp(viewModel: RouterViewModel) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var hasVisitedWebAdmin by rememberSaveable { mutableStateOf(false) }
+
+    fun checkLocalNetworkGranted(): Boolean {
+        if (Build.VERSION.SDK_INT < 37) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_LOCAL_NETWORK
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    var hasLocalNetworkPermission by remember { mutableStateOf(checkLocalNetworkGranted()) }
+
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasLocalNetworkPermission = granted || checkLocalNetworkGranted()
+        if (hasLocalNetworkPermission) {
+            viewModel.refreshNetworkAndProbe()
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("Permissão de rede local necessária para acessar 192.168.0.1")
+            }
+        }
+    }
+
+    val requestLocalNetworkPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= 37) {
+            localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+    }
+
+    // Automatically request ACCESS_LOCAL_NETWORK once on launch on Android 17+ (targetSdk 37)
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 37 && !hasLocalNetworkPermission) {
+            localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+    }
+
+    // Re-check permission if the user enables "Nearby devices" in system Settings and returns
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = checkLocalNetworkGranted()
+                if (nowGranted != hasLocalNetworkPermission) {
+                    hasLocalNetworkPermission = nowGranted
+                    if (nowGranted) {
+                        viewModel.refreshNetworkAndProbe()
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(currentTab) {
         if (currentTab == AppTab.WEB_ADMIN) {
@@ -313,6 +378,8 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                         WebAdminScreen(
                             config = uiState.config,
                             isActiveTab = webActive,
+                            hasLocalNetworkPermission = hasLocalNetworkPermission,
+                            onRequestLocalNetworkPermission = requestLocalNetworkPermission,
                             overrideUrl = uiState.wifiConfigState.pendingWebAdminUrl,
                             onOverrideUrlConsumed = { viewModel.consumePendingWebAdminUrl() },
                             onToggleProtocol = viewModel::toggleProtocol,
@@ -337,6 +404,8 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                             when (tab) {
                                 AppTab.DASHBOARD -> DashboardScreen(
                                     uiState = uiState,
+                                    hasLocalNetworkPermission = hasLocalNetworkPermission,
+                                    onRequestLocalNetworkPermission = requestLocalNetworkPermission,
                                     onRefresh = viewModel::refreshNetworkAndProbe,
                                     onOpenWifiConfig = { currentTab = AppTab.WIFI },
                                     onOpenWebAdmin = { currentTab = AppTab.WEB_ADMIN },
