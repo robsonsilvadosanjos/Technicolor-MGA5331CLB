@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,12 +76,14 @@ import com.example.R
 import com.example.model.ConnectionKind
 import com.example.model.ProbeStatus
 import com.example.model.RouterUiState
+import com.example.ui.components.GlassCard
 import com.example.ui.components.KeyValueRow
 import com.example.ui.components.MetricCard
 import com.example.ui.components.QuickEditIpDialog
 import com.example.ui.components.SectionTitle
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -146,18 +149,15 @@ fun DashboardScreen(
             // Local Network Permission banner (Android 17 / API 37+)
             if (!hasLocalNetworkPermission) {
                 item(key = "local_network_permission") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
-                        ),
+                    GlassCard(
+                        shape = RoundedCornerShape(20.dp),
+                        accentColor = MaterialTheme.colorScheme.tertiary,
+                        elevation = 4.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +172,7 @@ fun DashboardScreen(
                                 Text(
                                     text = "Permissão de rede local necessária para conectar ao roteador (${config.host}) no Android 17.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -182,9 +182,10 @@ fun DashboardScreen(
                             ) {
                                 Button(
                                     onClick = onRequestLocalNetworkPermission,
+                                    shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier.testTag("dashboard_request_local_network_button")
                                 ) {
-                                    Text("Permitir rede local")
+                                    Text("Permitir rede local", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -200,13 +201,9 @@ fun DashboardScreen(
                         enter = fadeIn(tween(220)),
                         exit = fadeOut(tween(150))
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
-                            ),
+                        GlassCard(
+                            shape = RoundedCornerShape(20.dp),
+                            accentColor = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -230,7 +227,7 @@ fun DashboardScreen(
                                             config.host
                                         ),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -344,10 +341,9 @@ fun DashboardScreen(
                     icon = Icons.Default.Http
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -367,14 +363,14 @@ fun DashboardScreen(
                                 else -> MaterialTheme.colorScheme.onSurface
                             }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = dividerColor)
                         KeyValueRow(
                             label = "URL configurada",
                             value = config.baseUrl,
                             monospace = true
                         )
                         if (probe.serverHeader != null) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = dividerColor)
                             KeyValueRow(
                                 label = "Servidor",
                                 value = probe.serverHeader,
@@ -382,14 +378,14 @@ fun DashboardScreen(
                             )
                         }
                         if (probe.pageTitle != null) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = dividerColor)
                             KeyValueRow(
                                 label = "Título do painel",
                                 value = probe.pageTitle
                             )
                         }
                         if (probe.checkedAtMillis > 0L) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = dividerColor)
                             val formattedTime = remember(probe.checkedAtMillis) {
                                 SimpleDateFormat("HH:mm:ss", Locale.forLanguageTag("pt-BR"))
                                     .format(Date(probe.checkedAtMillis))
@@ -402,13 +398,14 @@ fun DashboardScreen(
                         }
                         if (probe.errorDetail != null) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                color = if (probe.sslUntrusted) {
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.errorContainer
-                                },
-                                shape = RoundedCornerShape(12.dp),
+                            val calloutAccent = if (probe.sslUntrusted) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
+                            GlassCard(
+                                shape = RoundedCornerShape(14.dp),
+                                accentColor = calloutAccent,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
@@ -418,11 +415,7 @@ fun DashboardScreen(
                                         probe.errorDetail
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (probe.sslUntrusted) {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    },
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(12.dp)
                                 )
                             }
@@ -440,10 +433,16 @@ fun DashboardScreen(
                         icon = Icons.Default.Wifi
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    val wifiAccent = when {
+                        wifi.signalPercent == null -> null
+                        wifi.signalPercent >= 70 -> MaterialTheme.colorScheme.secondary
+                        wifi.signalPercent >= 40 -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.tertiary
+                    }
+                    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    GlassCard(
+                        shape = RoundedCornerShape(22.dp),
+                        accentColor = wifiAccent,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -477,13 +476,10 @@ fun DashboardScreen(
                                     Text(
                                         text = "${wifi.signalPercent}%",
                                         style = MaterialTheme.typography.headlineSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold
                                         ),
-                                        color = when {
-                                            wifi.signalPercent >= 70 -> MaterialTheme.colorScheme.secondary
-                                            wifi.signalPercent >= 40 -> MaterialTheme.colorScheme.primary
-                                            else -> MaterialTheme.colorScheme.tertiary
-                                        }
+                                        color = wifiAccent ?: MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -491,12 +487,8 @@ fun DashboardScreen(
                             if (wifi.signalPercent != null) {
                                 LinearProgressIndicator(
                                     progress = { (wifi.signalPercent / 100f).coerceIn(0f, 1f) },
-                                    color = when {
-                                        wifi.signalPercent >= 70 -> MaterialTheme.colorScheme.secondary
-                                        wifi.signalPercent >= 40 -> MaterialTheme.colorScheme.primary
-                                        else -> MaterialTheme.colorScheme.tertiary
-                                    },
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    color = wifiAccent ?: MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(8.dp)
@@ -513,7 +505,7 @@ fun DashboardScreen(
                                     )
                                 }
                                 if (wifi.linkSpeedMbps != null) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    HorizontalDivider(color = dividerColor)
                                     KeyValueRow(
                                         label = "Velocidade do link",
                                         value = "${wifi.linkSpeedMbps} Mbps",
@@ -521,7 +513,7 @@ fun DashboardScreen(
                                     )
                                 }
                                 if (wifi.frequencyMhz != null) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    HorizontalDivider(color = dividerColor)
                                     KeyValueRow(
                                         label = "Frequência",
                                         value = "${wifi.frequencyMhz} MHz",
@@ -540,6 +532,7 @@ fun DashboardScreen(
                                             )
                                         )
                                     },
+                                    shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("request_ssid_permission_button")
@@ -570,10 +563,9 @@ fun DashboardScreen(
                     icon = if (net.isConnected) Icons.Default.Lan else Icons.Default.WifiOff
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -581,7 +573,7 @@ fun DashboardScreen(
                             label = "Tipo de rede",
                             value = net.connectionKind.label
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = dividerColor)
                         KeyValueRow(
                             label = "Acesso à internet",
                             value = when {
@@ -595,7 +587,7 @@ fun DashboardScreen(
                                 else -> MaterialTheme.colorScheme.tertiary
                             }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = dividerColor)
                         KeyValueRow(
                             label = "IP deste aparelho",
                             value = net.localIpv4?.let { ip ->
@@ -603,14 +595,14 @@ fun DashboardScreen(
                             } ?: "Não disponível",
                             monospace = net.localIpv4 != null
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = dividerColor)
                         KeyValueRow(
                             label = "Gateway detectado",
                             value = net.detectedGateway ?: "Não detectado",
                             monospace = net.detectedGateway != null
                         )
                         if (net.interfaceName != null) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = dividerColor)
                             KeyValueRow(
                                 label = "Interface",
                                 value = net.interfaceName,
@@ -618,7 +610,7 @@ fun DashboardScreen(
                             )
                         }
                         if (net.dnsServers.isNotEmpty()) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = dividerColor)
                             KeyValueRow(
                                 label = "DNS",
                                 value = net.dnsServers.joinToString(", "),
@@ -626,7 +618,7 @@ fun DashboardScreen(
                             )
                         }
                         if (net.downstreamMbps != null || net.upstreamMbps != null) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = dividerColor)
                             val bw = buildString {
                                 net.downstreamMbps?.let { append("↓ $it Mbps") }
                                 if (net.downstreamMbps != null && net.upstreamMbps != null) append("  ")
@@ -670,16 +662,25 @@ private fun RouterHeroCard(
     onRefresh: () -> Unit,
     onOpenWebAdmin: () -> Unit
 ) {
+    val heroRim = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.42f),
+                Color(0xFF38E1FF).copy(alpha = 0.25f),
+                Color.White.copy(alpha = 0.10f)
+            )
+        )
+    }
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 4.dp,
+        shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.dp, heroRim),
+        shadowElevation = 12.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(216.dp)
+                .height(222.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_router_hero),
@@ -687,16 +688,29 @@ private fun RouterHeroCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Dark gradient scrim ensuring crisp legibility over generated banner
+            // Deep oceanic scrim with subtle specular sheen for crisp legibility
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xF0090E17),
-                                Color(0xCC090E17),
-                                Color(0x45090E17)
+                                Color(0xEC040A18),
+                                Color(0xC2061229),
+                                Color(0x38050D1E)
+                            )
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.12f),
+                                Color.Transparent,
+                                Color(0x45040914)
                             )
                         )
                     )
@@ -713,42 +727,63 @@ private fun RouterHeroCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     StatusPill(status = probeStatus)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = onEditIp,
-                            modifier = Modifier.testTag("hero_edit_ip_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = stringResource(R.string.action_edit_ip),
-                                tint = Color(0xFFE9F0F8),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onRefresh,
-                            enabled = !isRefreshing,
-                            modifier = Modifier.testTag("hero_refresh_button")
-                        ) {
-                            if (isRefreshing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color(0xFF22D3EE)
-                                )
-                            } else {
+                            IconButton(
+                                onClick = onEditIp,
+                                modifier = Modifier.testTag("hero_edit_ip_button")
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = stringResource(R.string.action_test_now),
-                                    tint = Color(0xFFE9F0F8),
-                                    modifier = Modifier.size(22.dp)
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = stringResource(R.string.action_edit_ip),
+                                    tint = Color(0xFFEFF6FF),
+                                    modifier = Modifier.size(19.dp)
                                 )
+                            }
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        ) {
+                            IconButton(
+                                onClick = onRefresh,
+                                enabled = !isRefreshing,
+                                modifier = Modifier.testTag("hero_refresh_button")
+                            ) {
+                                if (isRefreshing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(19.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color(0xFF38E1FF)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = stringResource(R.string.action_test_now),
+                                        tint = Color(0xFFEFF6FF),
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -756,13 +791,13 @@ private fun RouterHeroCard(
                         Icon(
                             imageVector = Icons.Default.Router,
                             contentDescription = null,
-                            tint = Color(0xFF22D3EE),
+                            tint = Color(0xFF38E1FF),
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = routerName,
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color(0xFFC2D4E8),
+                            color = Color(0xFFD0E6FA),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -773,7 +808,7 @@ private fun RouterHeroCard(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = Color(0xFFF4F8FC),
+                        color = Color(0xFFF6FAFF),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -785,7 +820,7 @@ private fun RouterHeroCard(
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = JetBrainsMonoFontFamily
                         ),
-                        color = Color(0xFF9BB2CC),
+                        color = Color(0xFFA7C6E6),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -795,10 +830,11 @@ private fun RouterHeroCard(
                     Button(
                         onClick = onOpenWebAdmin,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF22D3EE),
-                            contentColor = Color(0xFF04222A)
+                            containerColor = Color(0xFF38E1FF),
+                            contentColor = Color(0xFF031C2C)
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                         modifier = Modifier.testTag("hero_open_admin_button")
                     ) {
                         Icon(
@@ -826,35 +862,49 @@ private fun QuickActionButton(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    val isDark = LocalIsDarkTheme.current
+    GlassCard(
+        shape = RoundedCornerShape(20.dp),
+        elevation = 4.dp,
         onClick = onClick,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.testTag(testTag)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 14.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.30f else 0.20f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = if (isDark) 0.16f else 0.12f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.48f else 0.30f),
+                        shape = CircleShape
+                    )
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -12,17 +12,23 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
@@ -36,17 +42,10 @@ import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -59,15 +58,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -78,13 +79,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppTab
+import com.example.model.ProbeStatus
 import com.example.model.ThemeMode
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassNavDock
+import com.example.ui.components.GlassNavItem
+import com.example.ui.components.GlassNavRail
+import com.example.ui.components.LiquidGlassBackground
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WebAdminScreen
 import com.example.ui.screens.WifiConfigScreen
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MeuRoteadorTheme
 import com.example.viewmodel.RouterViewModel
 import kotlinx.coroutines.launch
@@ -252,126 +258,105 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
         scope.launch { snackbarHostState.showSnackbar(msg) }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
-
-        Row(modifier = Modifier.fillMaxSize()) {
-            if (useNavRail) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxHeight()
-                ) {
-                    navDestinations.forEach { dest ->
-                        val selected = currentTab == dest.tab
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { currentTab = dest.tab },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                    contentDescription = stringResource(dest.labelRes)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(dest.labelRes),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier.testTag(dest.testTag)
-                        )
-                    }
-                }
+    LiquidGlassBackground {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavRail = maxWidth >= 600.dp
+            val glassNavItems = navDestinations.map { dest ->
+                GlassNavItem(
+                    label = stringResource(dest.labelRes),
+                    selectedIcon = dest.selectedIcon,
+                    unselectedIcon = dest.unselectedIcon,
+                    testTag = dest.testTag,
+                    selected = currentTab == dest.tab,
+                    onClick = { currentTab = dest.tab }
+                )
             }
 
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                topBar = {
-                    if (currentTab != AppTab.WEB_ADMIN) {
-                        TopAppBar(
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background,
-                                titleContentColor = MaterialTheme.colorScheme.onBackground
-                            ),
-                            title = {
-                                Text(
-                                    text = when (currentTab) {
-                                        AppTab.DASHBOARD -> stringResource(R.string.app_name)
-                                        AppTab.WIFI -> stringResource(R.string.wifi_config_title)
-                                        AppTab.DIAGNOSTICS -> stringResource(R.string.nav_tools)
-                                        AppTab.SETTINGS -> stringResource(R.string.nav_settings)
-                                        AppTab.WEB_ADMIN -> stringResource(R.string.nav_web_admin)
-                                    },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            actions = {
-                                Surface(
-                                    onClick = { currentTab = AppTab.WEB_ADMIN },
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    shape = RoundedCornerShape(999.dp),
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .testTag("topbar_ip_badge")
-                                ) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (useNavRail) {
+                    GlassNavRail(items = glassNavItems)
+                }
+
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+                    ),
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    topBar = {
+                        if (currentTab != AppTab.WEB_ADMIN) {
+                            TopAppBar(
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = Color.Transparent,
+                                    scrolledContainerColor = Color.Transparent,
+                                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                                ),
+                                title = {
                                     Text(
-                                        text = uiState.config.host,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        text = when (currentTab) {
+                                            AppTab.DASHBOARD -> stringResource(R.string.app_name)
+                                            AppTab.WIFI -> stringResource(R.string.wifi_config_title)
+                                            AppTab.DIAGNOSTICS -> stringResource(R.string.nav_tools)
+                                            AppTab.SETTINGS -> stringResource(R.string.nav_settings)
+                                            AppTab.WEB_ADMIN -> stringResource(R.string.nav_web_admin)
+                                        },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold
                                     )
+                                },
+                                actions = {
+                                    val dotColor = when (uiState.probeResult.status) {
+                                        ProbeStatus.ONLINE -> MaterialTheme.colorScheme.secondary
+                                        ProbeStatus.UNREACHABLE -> MaterialTheme.colorScheme.error
+                                        ProbeStatus.CHECKING -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.tertiary
+                                    }
+                                    GlassCard(
+                                        shape = RoundedCornerShape(999.dp),
+                                        accentColor = MaterialTheme.colorScheme.primary,
+                                        onClick = { currentTab = AppTab.WEB_ADMIN },
+                                        modifier = Modifier
+                                            .padding(end = 14.dp)
+                                            .testTag("topbar_ip_badge")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(dotColor)
+                                            )
+                                            Text(
+                                                text = uiState.config.host,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(modifier = Modifier.width(1.dp))
+                                        }
+                                    }
                                 }
-                            }
-                        )
-                    }
-                },
-                bottomBar = {
-                    if (!useNavRail) {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            tonalElevation = 2.dp
-                        ) {
-                            navDestinations.forEach { dest ->
-                                val selected = currentTab == dest.tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { currentTab = dest.tab },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(dest.labelRes)
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = stringResource(dest.labelRes),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                    ),
-                                    modifier = Modifier.testTag(dest.testTag)
-                                )
-                            }
+                            )
                         }
-                    }
-                },
-                modifier = Modifier.weight(1f)
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .consumeWindowInsets(innerPadding)
-                ) {
+                    },
+                    bottomBar = {
+                        if (!useNavRail) {
+                            GlassNavDock(items = glassNavItems)
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
+                    ) {
                     // Keep WebAdminScreen alive once visited so router sessions persist across tabs
                     if (hasVisitedWebAdmin) {
                         val webActive = currentTab == AppTab.WEB_ADMIN
@@ -470,6 +455,7 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                                 AppTab.WEB_ADMIN -> Unit
                             }
                         }
+                    }
                     }
                 }
             }

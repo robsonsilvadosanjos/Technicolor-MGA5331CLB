@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,9 +67,11 @@ import com.example.R
 import com.example.data.RouterDiagnosticsEngine
 import com.example.model.DiagnosticsSubTab
 import com.example.model.RouterUiState
+import com.example.ui.components.GlassCard
 import com.example.ui.components.LatencySparkChart
 import com.example.ui.components.MetricCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
 import java.util.Locale
 
 @Composable
@@ -87,35 +91,45 @@ fun DiagnosticsScreen(
     val selectedIdx = uiState.selectedDiagTab.ordinal
 
     Column(modifier = modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        PrimaryTabRow(
-            selectedTabIndex = selectedIdx,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.fillMaxWidth()
+        GlassCard(
+            shape = RoundedCornerShape(22.dp),
+            elevation = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 680.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
-            listOf(
-                DiagnosticsSubTab.PING to R.string.tools_tab_ping,
-                DiagnosticsSubTab.PORTS to R.string.tools_tab_ports,
-                DiagnosticsSubTab.LAN to R.string.tools_tab_lan,
-                DiagnosticsSubTab.DNS to R.string.tools_tab_dns
-            ).forEach { (tab, labelRes) ->
-                Tab(
-                    selected = uiState.selectedDiagTab == tab,
-                    onClick = { onSelectSubTab(tab) },
-                    text = {
-                        Text(
-                            text = stringResource(labelRes),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (uiState.selectedDiagTab == tab) {
-                                FontWeight.SemiBold
-                            } else {
-                                FontWeight.Normal
-                            }
-                        )
-                    },
-                    modifier = Modifier.testTag("diag_tab_${tab.name.lowercase()}")
-                )
+            PrimaryTabRow(
+                selectedTabIndex = selectedIdx,
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.primary,
+                divider = {},
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                listOf(
+                    DiagnosticsSubTab.PING to R.string.tools_tab_ping,
+                    DiagnosticsSubTab.PORTS to R.string.tools_tab_ports,
+                    DiagnosticsSubTab.LAN to R.string.tools_tab_lan,
+                    DiagnosticsSubTab.DNS to R.string.tools_tab_dns
+                ).forEach { (tab, labelRes) ->
+                    Tab(
+                        selected = uiState.selectedDiagTab == tab,
+                        onClick = { onSelectSubTab(tab) },
+                        text = {
+                            Text(
+                                text = stringResource(labelRes),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (uiState.selectedDiagTab == tab) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Medium
+                                }
+                            )
+                        },
+                        modifier = Modifier.testTag("diag_tab_${tab.name.lowercase()}")
+                    )
+                }
             }
         }
 
@@ -270,16 +284,15 @@ private fun PingPanel(
 
         if (uiState.pingSamples.isNotEmpty()) {
             item {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                GlassCard(
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         uiState.pingSamples.reversed().forEachIndexed { idx, sample ->
                             if (idx > 0) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                HorizontalDivider(color = dividerColor)
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -340,10 +353,8 @@ private fun PortsPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            GlassCard(
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -387,10 +398,9 @@ private fun PortsPanel(
 
         if (uiState.portResults.isNotEmpty()) {
             items(uiState.portResults, key = { it.port }) { result ->
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                GlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    accentColor = if (result.isOpen) MaterialTheme.colorScheme.secondary else null,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -489,10 +499,8 @@ private fun LanScannerPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            GlassCard(
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -551,15 +559,10 @@ private fun LanScannerPanel(
 
         if (uiState.lanDevices.isNotEmpty()) {
             items(uiState.lanDevices, key = { it.ip }, contentType = { "lan_device" }) { device ->
-                Surface(
+                GlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    accentColor = if (device.isRouter) MaterialTheme.colorScheme.primary else null,
                     onClick = { selectedDevice = device },
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (device.isRouter) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("lan_device_${device.ip.replace('.', '_')}")
@@ -721,10 +724,8 @@ private fun DnsPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            GlassCard(
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -772,10 +773,9 @@ private fun DnsPanel(
 
         if (uiState.dnsResults.isNotEmpty()) {
             items(uiState.dnsResults, key = { it.domain }) { item ->
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                GlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    accentColor = if (!item.success) MaterialTheme.colorScheme.error else null,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -843,18 +843,24 @@ private fun EmptyDiagPlaceholder(
             .fillMaxWidth()
             .padding(vertical = 32.dp, horizontal = 24.dp)
     ) {
+        val isDark = LocalIsDarkTheme.current
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(56.dp)
+                .size(62.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.12f))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.28f),
+                    shape = CircleShape
+                )
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(28.dp)
             )
         }
         Spacer(modifier = Modifier.height(14.dp))

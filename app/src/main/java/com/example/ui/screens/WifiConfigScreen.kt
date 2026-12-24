@@ -82,6 +82,7 @@ import com.example.data.RouterWifiApiClient
 import com.example.model.RouterUiState
 import com.example.model.WifiBand
 import com.example.model.WifiSecurityMode
+import com.example.ui.components.GlassCard
 import com.example.ui.components.SectionTitle
 import com.example.ui.components.WifiQrCodeDialog
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -153,10 +154,8 @@ fun WifiConfigScreen(
                     icon = Icons.Default.Wifi
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -229,10 +228,9 @@ fun WifiConfigScreen(
                     icon = Icons.Default.AdminPanelSettings
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    accentColor = if (profile.reachable) MaterialTheme.colorScheme.secondary else null,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -370,10 +368,8 @@ fun WifiConfigScreen(
                     icon = Icons.Default.Password
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -590,9 +586,8 @@ fun WifiConfigScreen(
                         }
 
                         // Expandable advanced endpoint customization
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(14.dp),
+                        GlassCard(
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column {
@@ -856,13 +851,10 @@ private fun FeedbackBanner(
     showWebFallback: Boolean,
     onOpenWebAdmin: () -> Unit
 ) {
-    Surface(
-        color = if (success) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.errorContainer
-        },
-        shape = RoundedCornerShape(14.dp),
+    val accent = if (success) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+    GlassCard(
+        shape = RoundedCornerShape(16.dp),
+        accentColor = accent,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -876,21 +868,13 @@ private fun FeedbackBanner(
                 Icon(
                     imageVector = if (success) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
                     contentDescription = null,
-                    tint = if (success) {
-                        MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
+                    tint = accent,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (success) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    },
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -899,7 +883,8 @@ private fun FeedbackBanner(
                     TextButton(onClick = onOpenWebAdmin) {
                         Text(
                             text = stringResource(R.string.wifi_open_in_web_admin),
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

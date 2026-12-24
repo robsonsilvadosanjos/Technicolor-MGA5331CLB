@@ -1,9 +1,15 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,24 +93,54 @@ fun StatusPill(
         )
     }
 
-    val animatedBg by animateColorAsState(containerColor, label = "status_bg")
+    val animatedBg by animateColorAsState(containerColor.copy(alpha = 0.78f), label = "status_bg")
+    val shouldPulse = status == ProbeStatus.ONLINE || status == ProbeStatus.CHECKING
+    val pulseAlpha = if (shouldPulse) {
+        val transition = rememberInfiniteTransition(label = "status_pulse")
+        val anim by transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = if (status == ProbeStatus.CHECKING) 550 else 1100),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dot_alpha"
+        )
+        anim
+    } else {
+        1f
+    }
 
     Surface(
         color = animatedBg,
         shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(0.9.dp, dotColor.copy(alpha = 0.55f)),
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(10.dp)
+            ) {
+                if (shouldPulse) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(dotColor.copy(alpha = 0.35f * pulseAlpha))
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor.copy(alpha = pulseAlpha))
+                )
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -198,14 +234,13 @@ fun MetricCard(
     accent: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    GlassCard(
+        shape = RoundedCornerShape(20.dp),
+        accentColor = if (value != "—") accent else null,
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
             Text(
                 text = label,
@@ -220,7 +255,7 @@ fun MetricCard(
                     text = value,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     ),
                     color = accent,
                     maxLines = 1
@@ -257,84 +292,94 @@ fun LatencySparkChart(
     val fillPath = remember { Path() }
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(150.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(surfaceColor)
-            .padding(horizontal = 12.dp, vertical = 14.dp)
+    GlassCard(
+        shape = RoundedCornerShape(22.dp),
+        modifier = modifier.fillMaxWidth()
     ) {
-        val w = size.width
-        val h = size.height
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(156.dp)
+                .padding(horizontal = 14.dp, vertical = 16.dp)
+        ) {
+            val w = size.width
+            val h = size.height
 
-        // Horizontal reference grid lines
-        for (i in 0..3) {
-            val y = h * (i / 3f)
-            drawLine(
-                color = gridColor.copy(alpha = 0.65f),
-                start = Offset(0f, y),
-                end = Offset(w, y),
-                strokeWidth = 1.2f,
-                pathEffect = if (i in 1..2) dashEffect else null
-            )
-        }
-
-        if (samples.isEmpty()) return@Canvas
-
-        val count = samples.size
-        val stepX = if (count <= 1) w / 2f else w / (count - 1).coerceAtLeast(1)
-
-        linePath.reset()
-        fillPath.reset()
-        var started = false
-        var lastX = 0f
-
-        samples.forEachIndexed { idx, sample ->
-            val x = if (count == 1) w / 2f else idx * stepX
-            val lat = sample.latencyMs
-            if (lat != null && sample.success) {
-                val normalized = (lat / ceilingMs).coerceIn(0f, 1f)
-                val y = h - (normalized * h)
-                if (!started) {
-                    linePath.moveTo(x, y)
-                    fillPath.moveTo(x, h)
-                    fillPath.lineTo(x, y)
-                    started = true
-                } else {
-                    linePath.lineTo(x, y)
-                    fillPath.lineTo(x, y)
-                }
-                lastX = x
-            }
-        }
-
-        if (started) {
-            fillPath.lineTo(lastX, h)
-            fillPath.close()
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(primaryColor.copy(alpha = 0.32f), Color.Transparent)
+            // Horizontal reference grid lines
+            for (i in 0..3) {
+                val y = h * (i / 3f)
+                drawLine(
+                    color = gridColor.copy(alpha = 0.50f),
+                    start = Offset(0f, y),
+                    end = Offset(w, y),
+                    strokeWidth = 1.2f,
+                    pathEffect = if (i in 1..2) dashEffect else null
                 )
-            )
-            drawPath(
-                path = linePath,
-                color = primaryColor,
-                style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        }
+            }
 
-        samples.forEachIndexed { idx, sample ->
-            val x = if (count == 1) w / 2f else idx * stepX
-            val lat = sample.latencyMs
-            if (lat != null && sample.success) {
-                val normalized = (lat / ceilingMs).coerceIn(0f, 1f)
-                val y = h - (normalized * h)
-                drawCircle(color = surfaceColor, radius = 6.5f, center = Offset(x, y))
-                drawCircle(color = primaryColor, radius = 4.2f, center = Offset(x, y))
-            } else {
-                drawCircle(color = errorColor, radius = 5f, center = Offset(x, h - 6f))
+            if (samples.isEmpty()) return@Canvas
+
+            val count = samples.size
+            val stepX = if (count <= 1) w / 2f else w / (count - 1).coerceAtLeast(1)
+
+            linePath.reset()
+            fillPath.reset()
+            var started = false
+            var lastX = 0f
+
+            samples.forEachIndexed { idx, sample ->
+                val x = if (count == 1) w / 2f else idx * stepX
+                val lat = sample.latencyMs
+                if (lat != null && sample.success) {
+                    val normalized = (lat / ceilingMs).coerceIn(0f, 1f)
+                    val y = h - (normalized * h)
+                    if (!started) {
+                        linePath.moveTo(x, y)
+                        fillPath.moveTo(x, h)
+                        fillPath.lineTo(x, y)
+                        started = true
+                    } else {
+                        linePath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                    lastX = x
+                }
+            }
+
+            if (started) {
+                fillPath.lineTo(lastX, h)
+                fillPath.close()
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(primaryColor.copy(alpha = 0.38f), Color.Transparent)
+                    )
+                )
+                drawPath(
+                    path = linePath,
+                    color = primaryColor.copy(alpha = 0.30f),
+                    style = Stroke(width = 8.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+                drawPath(
+                    path = linePath,
+                    color = primaryColor,
+                    style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+
+            samples.forEachIndexed { idx, sample ->
+                val x = if (count == 1) w / 2f else idx * stepX
+                val lat = sample.latencyMs
+                if (lat != null && sample.success) {
+                    val normalized = (lat / ceilingMs).coerceIn(0f, 1f)
+                    val y = h - (normalized * h)
+                    drawCircle(color = primaryColor.copy(alpha = 0.25f), radius = 10f, center = Offset(x, y))
+                    drawCircle(color = surfaceColor, radius = 6f, center = Offset(x, y))
+                    drawCircle(color = primaryColor, radius = 3.8f, center = Offset(x, y))
+                } else {
+                    drawCircle(color = errorColor.copy(alpha = 0.28f), radius = 9f, center = Offset(x, h - 6f))
+                    drawCircle(color = errorColor, radius = 4.6f, center = Offset(x, h - 6f))
+                }
             }
         }
     }

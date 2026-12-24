@@ -73,6 +73,7 @@ import com.example.model.RouterProtocol
 import com.example.model.SecurityTip
 import com.example.model.ThemeMode
 import com.example.model.UpdateCheckStatus
+import com.example.ui.components.GlassCard
 import com.example.ui.components.SectionTitle
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import java.text.SimpleDateFormat
@@ -160,10 +161,8 @@ fun SettingsScreen(
                     icon = Icons.Default.Router
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -379,10 +378,8 @@ fun SettingsScreen(
                     icon = Icons.Default.Palette
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -412,10 +409,8 @@ fun SettingsScreen(
                     icon = Icons.Default.SystemUpdate
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -504,33 +499,21 @@ fun SettingsScreen(
                             updateCheckResult.status != UpdateCheckStatus.CHECKING &&
                             updateCheckResult.message.isNotBlank()
                         ) {
-                            val (containerColor, contentColor, icon) = when (updateCheckResult.status) {
-                                UpdateCheckStatus.UP_TO_DATE -> Triple(
-                                    MaterialTheme.colorScheme.secondaryContainer,
-                                    MaterialTheme.colorScheme.onSecondaryContainer,
-                                    Icons.Default.CheckCircle
-                                )
-                                UpdateCheckStatus.UPDATE_AVAILABLE -> Triple(
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.colorScheme.onPrimaryContainer,
-                                    Icons.Default.SystemUpdate
-                                )
+                            val (accentColor, icon) = when (updateCheckResult.status) {
+                                UpdateCheckStatus.UP_TO_DATE ->
+                                    MaterialTheme.colorScheme.secondary to Icons.Default.CheckCircle
+                                UpdateCheckStatus.UPDATE_AVAILABLE ->
+                                    MaterialTheme.colorScheme.primary to Icons.Default.SystemUpdate
                                 UpdateCheckStatus.NOT_CONFIGURED,
-                                UpdateCheckStatus.NO_RELEASES -> Triple(
-                                    MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    MaterialTheme.colorScheme.onSurface,
-                                    Icons.Default.Info
-                                )
-                                else -> Triple(
-                                    MaterialTheme.colorScheme.errorContainer,
-                                    MaterialTheme.colorScheme.onErrorContainer,
-                                    Icons.Default.ErrorOutline
-                                )
+                                UpdateCheckStatus.NO_RELEASES ->
+                                    MaterialTheme.colorScheme.onSurfaceVariant to Icons.Default.Info
+                                else ->
+                                    MaterialTheme.colorScheme.error to Icons.Default.ErrorOutline
                             }
 
-                            Surface(
-                                color = containerColor,
-                                shape = RoundedCornerShape(14.dp),
+                            GlassCard(
+                                shape = RoundedCornerShape(16.dp),
+                                accentColor = accentColor,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -544,7 +527,7 @@ fun SettingsScreen(
                                         Icon(
                                             imageVector = icon,
                                             contentDescription = null,
-                                            tint = contentColor,
+                                            tint = accentColor,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
@@ -552,14 +535,14 @@ fun SettingsScreen(
                                                 text = updateCheckResult.message,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = contentColor
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                             if (!updateCheckResult.releaseNotes.isNullOrBlank()) {
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
                                                     text = updateCheckResult.releaseNotes,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = contentColor.copy(alpha = 0.85f)
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -628,16 +611,15 @@ fun SettingsScreen(
                     icon = Icons.Default.Shield
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column {
                         tips.forEachIndexed { idx, tip ->
                             if (idx > 0) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                HorizontalDivider(color = dividerColor)
                             }
                             val expanded = expandedTipIndex == idx
                             Column(

@@ -18,6 +18,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,8 +81,10 @@ import com.example.R
 import com.example.data.RouterDiagnosticsEngine
 import com.example.model.RouterConfig
 import com.example.model.RouterProtocol
+import com.example.ui.components.GlassCard
 import com.example.ui.components.QuickEditIpDialog
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
 
 private data class PendingHttpAuth(
     val host: String,
@@ -173,12 +177,19 @@ fun WebAdminScreen(
         }
     }
 
+    val isDark = LocalIsDarkTheme.current
     Column(modifier = modifier.fillMaxSize()) {
-        // Address Bar
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth()
+        // Frosted Glass Address Bar & Toolbar
+        val barShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+        GlassCard(
+            shape = barShape,
+            elevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = if (isDark) Color(0x99061020) else Color(0xCCF5FAFF),
+                    shape = barShape
+                )
         ) {
             Column {
                 Row(
@@ -188,38 +199,40 @@ fun WebAdminScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
+                    val isHttps = config.protocol == RouterProtocol.HTTPS
+                    val protoAccent = if (isHttps) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                     Surface(
                         onClick = onToggleProtocol,
-                        color = if (config.protocol == RouterProtocol.HTTPS) {
-                            MaterialTheme.colorScheme.secondaryContainer
+                        color = if (isHttps) {
+                            MaterialTheme.colorScheme.secondary.copy(alpha = if (isDark) 0.20f else 0.14f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            width = 0.9.dp,
+                            color = protoAccent.copy(alpha = if (isHttps) 0.45f else 0.25f)
+                        ),
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.testTag("web_protocol_toggle")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
                         ) {
                             Icon(
-                                imageVector = if (config.protocol == RouterProtocol.HTTPS) {
-                                    Icons.Default.Lock
-                                } else {
-                                    Icons.Default.LockOpen
-                                },
+                                imageVector = if (isHttps) Icons.Default.Lock else Icons.Default.LockOpen,
                                 contentDescription = stringResource(R.string.web_switch_protocol),
-                                tint = if (config.protocol == RouterProtocol.HTTPS) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                tint = protoAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = config.protocol.label,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -227,16 +240,19 @@ fun WebAdminScreen(
 
                     Surface(
                         onClick = { showEditIpDialog = true },
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = if (isDark) Color(0x55020814) else Color(0xC8FFFFFF),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.9f)
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("web_address_bar")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             Text(
                                 text = currentUrl,
@@ -376,13 +392,11 @@ fun WebAdminScreen(
                     LinearProgressIndicator(
                         progress = { (progress / 100f).coerceIn(0.05f, 1f) },
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        trackColor = Color.Transparent,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(3.dp)
                     )
-                } else {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -492,138 +506,162 @@ fun WebAdminScreen(
             if (pageError != null) {
                 val isLocalPermError = !hasLocalNetworkPermission ||
                     pageError?.contains("ERR_LOCAL_NETWORK_PERMISSION_MISSING", ignoreCase = true) == true
+                val errAccent = if (isLocalPermError) {
+                    MaterialTheme.colorScheme.tertiary
+                } else {
+                    MaterialTheme.colorScheme.error
+                }
 
-                Surface(
-                    color = MaterialTheme.colorScheme.background,
-                    modifier = Modifier.fillMaxSize()
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
+                        .padding(20.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(28.dp)
+                    GlassCard(
+                        shape = RoundedCornerShape(28.dp),
+                        accentColor = errAccent,
+                        elevation = 10.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                             modifier = Modifier
-                                .size(68.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isLocalPermError) MaterialTheme.colorScheme.tertiaryContainer
-                                    else MaterialTheme.colorScheme.errorContainer
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 28.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(errAccent.copy(alpha = if (isDark) 0.22f else 0.14f))
+                                    .border(1.dp, errAccent.copy(alpha = 0.50f), CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = if (isLocalPermError) Icons.Default.Lock else Icons.Default.WifiOff,
+                                    contentDescription = null,
+                                    tint = errAccent,
+                                    modifier = Modifier.size(32.dp)
                                 )
-                        ) {
-                            Icon(
-                                imageVector = if (isLocalPermError) Icons.Default.Lock else Icons.Default.WifiOff,
-                                contentDescription = null,
-                                tint = if (isLocalPermError) MaterialTheme.colorScheme.tertiary
-                                else MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Text(
-                            text = if (isLocalPermError) {
-                                "Permissão de rede local necessária"
-                            } else {
-                                stringResource(R.string.web_offline_title)
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (isLocalPermError) {
-                                "O Android 17 bloqueia o acesso a ${config.host} até você liberar a permissão \"Dispositivos próximos\" (rede local) para este app."
-                            } else {
-                                stringResource(R.string.web_offline_hint, config.host)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
+                            }
+                            Spacer(modifier = Modifier.height(18.dp))
                             Text(
-                                text = "$baseUrl\n${pageError.orEmpty()}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                text = if (isLocalPermError) {
+                                    "Permissão de rede local necessária"
+                                } else {
+                                    stringResource(R.string.web_offline_title)
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
                             )
-                        }
-                        Spacer(modifier = Modifier.height(22.dp))
-                        if (isLocalPermError) {
-                            Button(
-                                onClick = onRequestLocalNetworkPermission,
-                                modifier = Modifier
-                                    .fillMaxWidth(0.8f)
-                                    .testTag("web_grant_local_network_button")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (isLocalPermError) {
+                                    "O Android 17 bloqueia o acesso a ${config.host} até você liberar a permissão \"Dispositivos próximos\" (rede local) para este app."
+                                } else {
+                                    stringResource(R.string.web_offline_hint, config.host)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                color = if (isDark) Color(0x66020814) else Color(0xC8FFFFFF),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    width = 0.8.dp,
+                                    color = errAccent.copy(alpha = 0.30f)
+                                )
                             ) {
-                                Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Permitir rede local")
+                                Text(
+                                    text = "$baseUrl\n${pageError.orEmpty()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                        data = Uri.fromParts("package", context.packageName, null)
+                            Spacer(modifier = Modifier.height(22.dp))
+                            if (isLocalPermError) {
+                                Button(
+                                    onClick = onRequestLocalNetworkPermission,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.88f)
+                                        .height(48.dp)
+                                        .testTag("web_grant_local_network_button")
+                                ) {
+                                    Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Permitir rede local", fontWeight = FontWeight.SemiBold)
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            data = Uri.fromParts("package", context.packageName, null)
+                                        }
+                                        runCatching { context.startActivity(intent) }
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.88f)
+                                        .height(48.dp)
+                                        .testTag("web_open_app_settings_button")
+                                ) {
+                                    Text("Abrir permissões do app")
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                TextButton(
+                                    onClick = {
+                                        pageError = null
+                                        webViewRef?.loadUrl(baseUrl)
                                     }
-                                    runCatching { context.startActivity(intent) }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth(0.8f)
-                                    .testTag("web_open_app_settings_button")
-                            ) {
-                                Text("Abrir permissões do app")
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(
-                                onClick = {
-                                    pageError = null
-                                    webViewRef?.loadUrl(baseUrl)
+                                ) {
+                                    Text(stringResource(R.string.retry))
                                 }
-                            ) {
-                                Text(stringResource(R.string.retry))
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    pageError = null
-                                    webViewRef?.loadUrl(baseUrl)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth(0.75f)
-                                    .testTag("web_retry_button")
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.retry))
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedButton(
-                                onClick = onToggleProtocol,
-                                modifier = Modifier
-                                    .fillMaxWidth(0.75f)
-                                    .testTag("web_switch_protocol_offline")
-                            ) {
-                                val alt = if (config.protocol == RouterProtocol.HTTP) "HTTPS" else "HTTP"
-                                Text("Tentar com $alt")
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(
-                                onClick = {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl))
-                                    runCatching { context.startActivity(intent) }
+                            } else {
+                                Button(
+                                    onClick = {
+                                        pageError = null
+                                        webViewRef?.loadUrl(baseUrl)
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.85f)
+                                        .height(48.dp)
+                                        .testTag("web_retry_button")
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(stringResource(R.string.retry), fontWeight = FontWeight.SemiBold)
                                 }
-                            ) {
-                                Text(stringResource(R.string.web_open_external))
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = onToggleProtocol,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.85f)
+                                        .height(48.dp)
+                                        .testTag("web_switch_protocol_offline")
+                                ) {
+                                    val alt = if (config.protocol == RouterProtocol.HTTP) "HTTPS" else "HTTP"
+                                    Text("Tentar com $alt")
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                TextButton(
+                                    onClick = {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl))
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.web_open_external))
+                                }
                             }
                         }
                     }
