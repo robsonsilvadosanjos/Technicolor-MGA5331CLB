@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -82,6 +83,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.AppNotificationHelper
+import com.example.data.InAppDownloader
 import com.example.model.AppTab
 import com.example.model.ProbeStatus
 import com.example.model.ThemeMode
@@ -146,14 +148,18 @@ private val navDestinations = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private val pendingOpenUrl = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingOpenUrl.value = extractInAppUrl(intent)
         setContent {
             val viewModel: RouterViewModel = viewModel(
                 factory = ViewModelProvider.AndroidViewModelFactory.getInstance(application)
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val incomingUrl by pendingOpenUrl.collectAsStateWithLifecycle()
             val darkTheme = when (uiState.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.DARK -> true
@@ -173,15 +179,48 @@ class MainActivity : ComponentActivity() {
                 themeMode = uiState.themeMode,
                 glassEffectMode = uiState.glassEffectMode
             ) {
-                MeuRoteadorApp(viewModel = viewModel)
+                MeuRoteadorApp(
+                    viewModel = viewModel,
+                    incomingUrl = incomingUrl,
+                    onIncomingUrlConsumed = { pendingOpenUrl.value = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractInAppUrl(intent)?.let { url ->
+            pendingOpenUrl.value = url
+        }
+    }
+
+    private fun extractInAppUrl(intent: Intent?): String? {
+        if (intent == null) return null
+        val fromExtra = intent.getStringExtra(AppNotificationHelper.EXTRA_OPEN_URL_IN_APP)
+            ?.trim()
+            ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+        if (fromExtra != null) return fromExtra
+        if (intent.action == Intent.ACTION_VIEW) {
+            val fromData = intent.data?.toString()?.trim()
+            if (!fromData.isNullOrBlank() &&
+                (fromData.startsWith("http://", true) || fromData.startsWith("https://", true))
+            ) {
+                return fromData
+            }
+        }
+        return null
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MeuRoteadorApp(viewModel: RouterViewModel) {
+fun MeuRoteadorApp(
+    viewModel: RouterViewModel,
+    incomingUrl: String? = null,
+    onIncomingUrlConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -305,6 +344,14 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
         if (currentTab == AppTab.WEB_ADMIN) {
             hasVisitedWebAdmin = true
         }
+    }
+
+    LaunchedEffect(incomingUrl) {
+        val target = incomingUrl ?: return@LaunchedEffect
+        viewModel.requestOpenCustomWebUrl(target)
+        hasVisitedWebAdmin = true
+        currentTab = AppTab.WEB_ADMIN
+        onIncomingUrlConsumed()
     }
 
     LaunchedEffect(Unit) {
@@ -540,6 +587,28 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                                     onSetNotifyOutages = viewModel::setNotifyOutages,
                                     onSendTestNotification = { viewModel.sendTestNotification() },
                                     onCheckForUpdates = { repo -> viewModel.checkForAppUpdates(repo) },
+                                    onOpenUrlInApp = { url ->
+                                        viewModel.requestOpenCustomWebUrl(url)
+                                        hasVisitedWebAdmin = true
+                                        currentTab = AppTab.WEB_ADMIN
+                                    },
+                                    onDownloadApkInApp = { url, fileName ->
+                                        val ok = InAppDownloader.enqueueDownload(
+                                            context = context,
+                                            url = url,
+                                            suggestedFileName = fileName,
+                                            title = fileName ?: "Meu Roteador APK",
+                                            description = "Baixando atualização pelo Meu Roteador"
+                                        )
+                                        if (ok) {
+                                            showFeedback("Download do APK iniciado em Downloads")
+                                        } else {
+                                            viewModel.requestOpenCustomWebUrl(url)
+                                            hasVisitedWebAdmin = true
+                                            currentTab = AppTab.WEB_ADMIN
+                                            showFeedback("Abrindo download dentro do aplicativo…")
+                                        }
+                                    },
                                     onBuildReport = viewModel::buildShareReport
                                 )
                                 AppTab.WEB_ADMIN -> Unit

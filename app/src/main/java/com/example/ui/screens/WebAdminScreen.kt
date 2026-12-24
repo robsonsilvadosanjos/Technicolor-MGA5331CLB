@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Message
 import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.HttpAuthHandler
@@ -35,7 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
@@ -68,9 +69,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -78,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import com.example.data.InAppDownloader
 import com.example.data.RouterDiagnosticsEngine
 import com.example.model.RouterConfig
 import com.example.model.RouterProtocol
@@ -113,6 +117,7 @@ fun WebAdminScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val baseUrl = config.baseUrl
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -168,12 +173,24 @@ fun WebAdminScreen(
         }
     }
 
-    // Load specific Wi-Fi page URL requested from WifiConfigScreen
+    // Load specific URL inside the embedded WebView (or enqueue APK download directly)
     LaunchedEffect(overrideUrl) {
         if (!overrideUrl.isNullOrBlank()) {
-            pageError = null
-            currentUrl = overrideUrl
-            webViewRef?.loadUrl(overrideUrl)
+            if (overrideUrl.substringBefore('?').endsWith(".apk", ignoreCase = true)) {
+                val ok = InAppDownloader.enqueueDownload(
+                    context = context,
+                    url = overrideUrl,
+                    description = "Baixando atualização dentro do Meu Roteador"
+                )
+                onNotify(
+                    if (ok) "Download do APK iniciado (veja nas notificações / Downloads)"
+                    else "Não foi possível iniciar o download do APK"
+                )
+            } else {
+                pageError = null
+                currentUrl = overrideUrl
+                webViewRef?.loadUrl(overrideUrl)
+            }
             onOverrideUrlConsumed()
         }
     }
@@ -386,15 +403,14 @@ fun WebAdminScreen(
                         }
                         IconButton(
                             onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl))
-                                runCatching { context.startActivity(intent) }
-                                    .onFailure { onNotify("Nenhum navegador externo encontrado") }
+                                clipboard.setText(AnnotatedString(currentUrl))
+                                onNotify("Endereço copiado")
                             },
-                            modifier = Modifier.testTag("web_open_external_button")
+                            modifier = Modifier.testTag("web_copy_url_button")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = stringResource(R.string.web_open_external),
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = stringResource(R.string.web_copy_url),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -437,15 +453,100 @@ fun WebAdminScreen(
                                 if (ua.isNotBlank()) userAgentString = ua
                                 allowFileAccess = false
                                 allowContentAccess = false
+                                setSupportMultipleWindows(true)
+                                javaScriptCanOpenWindowsAutomatically = true
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            }
+                            setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+                                val ok = InAppDownloader.enqueueDownload(
+                                    context = ctx,
+                                    url = url,
+                                    userAgent = userAgent,
+                                    contentDisposition = contentDisposition,
+                                    mimeType = mimetype,
+                                    description = "Baixando pelo Meu Roteador"
+                                )
+                                onNotify(
+                                    if (ok) "Download iniciado em Downloads"
+                                    else "Não foi possível baixar este arquivo"
+                                )
                             }
                             webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     progress = newProgress
                                     isLoading = newProgress < 100
                                 }
+
+                                override fun onCreateWindow(
+                                    view: WebView?,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: Message?
+                                ): Boolean {
+                                    val parentView = view ?: return false
+                                    val hitUrl = parentView.hitTestResult?.extra
+                                    if (!hitUrl.isNullOrBlank() &&
+                                        (hitUrl.startsWith("http://", ignoreCase = true) ||
+                                            hitUrl.startsWith("https://", ignoreCase = true))
+                                    ) {
+                                        parentView.loadUrl(hitUrl)
+                                        return true
+                                    }
+                                    val tempView = WebView(parentView.context).apply {
+                                        webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(
+                                                popupView: WebView?,
+                                                request: WebResourceRequest?
+                                            ): Boolean {
+                                                val target = request?.url?.toString()
+                                                if (!target.isNullOrBlank() &&
+                                                    (target.startsWith("http://", ignoreCase = true) ||
+                                                        target.startsWith("https://", ignoreCase = true))
+                                                ) {
+                                                    parentView.loadUrl(target)
+                                                }
+                                                popupView?.destroy()
+                                                return true
+                                            }
+                                        }
+                                    }
+                                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                    transport.webView = tempView
+                                    resultMsg.sendToTarget()
+                                    return true
+                                }
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val uri = request?.url ?: return false
+                                    val scheme = uri.scheme?.lowercase().orEmpty()
+                                    val urlStr = uri.toString()
+
+                                    // Keep all HTTP/HTTPS links strictly inside this app's WebView
+                                    if (scheme == "http" || scheme == "https") {
+                                        if (urlStr.substringBefore('?').endsWith(".apk", ignoreCase = true)) {
+                                            val ok = InAppDownloader.enqueueDownload(
+                                                context = ctx,
+                                                url = urlStr,
+                                                description = "Baixando APK pelo Meu Roteador"
+                                            )
+                                            onNotify(
+                                                if (ok) "Download do APK iniciado em Downloads"
+                                                else "Não foi possível iniciar o download do APK"
+                                            )
+                                            return true
+                                        }
+                                        return false
+                                    }
+
+                                    // Prevent external browser/intent escapes
+                                    onNotify("Link externo mantido fora para permanecer no app")
+                                    return true
+                                }
+
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                     isLoading = true
                                     pageError = null
@@ -670,11 +771,14 @@ fun WebAdminScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 TextButton(
                                     onClick = {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl))
-                                        runCatching { context.startActivity(intent) }
-                                    }
+                                        webViewRef?.clearCache(true)
+                                        pageError = null
+                                        webViewRef?.loadUrl(baseUrl)
+                                        onNotify("Cache limpo. Tentando novamente…")
+                                    },
+                                    modifier = Modifier.testTag("web_clear_cache_retry_button")
                                 ) {
-                                    Text(stringResource(R.string.web_open_external))
+                                    Text("Limpar cache e tentar novamente")
                                 }
                             }
                         }

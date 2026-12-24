@@ -44,6 +44,7 @@
     <!-- Web Admin -->
     <string name="web_desktop_mode">Modo desktop</string>
     <string name="web_open_external">Abrir no navegador</string>
+    <string name="web_copy_url">Copiar endereço</string>
     <string name="web_reload">Recarregar</string>
     <string name="web_back">Voltar</string>
     <string name="web_forward">Avançar</string>

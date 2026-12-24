@@ -24,6 +24,7 @@ object AppNotificationHelper {
 
     const val CHANNEL_UPDATES = "router_updates"
     const val CHANNEL_ALERTS = "router_alerts"
+    const val EXTRA_OPEN_URL_IN_APP = "extra_open_url_in_app"
 
     private const val NOTIF_ID_UPDATE = 1001
     private const val NOTIF_ID_ROUTER_ALERT = 1002
@@ -80,11 +81,14 @@ object AppNotificationHelper {
 
         val targetUrl = apkUrl ?: releaseUrl
         val contentIntent = if (!targetUrl.isNullOrBlank() && targetUrl.startsWith("https://")) {
-            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+            val openInAppIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_URL_IN_APP, targetUrl)
+            }
             PendingIntent.getActivity(
                 context,
                 NOTIF_ID_UPDATE,
-                viewIntent,
+                openInAppIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         } else {
@@ -95,8 +99,8 @@ object AppNotificationHelper {
             .setSmallIcon(R.drawable.ic_router_glyph)
             .setContentTitle("Nova versão disponível: $latestVersion")
             .setContentText(
-                if (apkUrl != null) "Toque para baixar o APK atualizado no GitHub."
-                else "Toque para ver as novidades no GitHub."
+                if (apkUrl != null) "Toque para abrir e baixar dentro do app."
+                else "Toque para ver as novidades dentro do app."
             )
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)

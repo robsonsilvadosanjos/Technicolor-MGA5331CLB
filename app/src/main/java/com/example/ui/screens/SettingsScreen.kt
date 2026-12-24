@@ -165,6 +165,8 @@ fun SettingsScreen(
     onSetNotifyOutages: (Boolean) -> Unit = {},
     onSendTestNotification: () -> Unit = {},
     onCheckForUpdates: (String) -> Unit = {},
+    onOpenUrlInApp: (String) -> Unit = {},
+    onDownloadApkInApp: (String, String?) -> Unit = { _, _ -> },
     onBuildReport: () -> String,
     modifier: Modifier = Modifier
 ) {
@@ -1229,8 +1231,7 @@ fun SettingsScreen(
                                     ) {
                                         Button(
                                             onClick = {
-                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))
-                                                runCatching { context.startActivity(intent) }
+                                                onDownloadApkInApp(apkUrl, updateCheckResult.apkFileName)
                                             },
                                             shape = RoundedCornerShape(999.dp),
                                             modifier = Modifier
@@ -1254,10 +1255,7 @@ fun SettingsScreen(
                                     val releaseUrl = updateCheckResult.releaseUrl
                                     if (!releaseUrl.isNullOrBlank() && releaseUrl.startsWith("https://")) {
                                         OutlinedButton(
-                                            onClick = {
-                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl))
-                                                runCatching { context.startActivity(intent) }
-                                            },
+                                            onClick = { onOpenUrlInApp(releaseUrl) },
                                             shape = RoundedCornerShape(999.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1270,7 +1268,7 @@ fun SettingsScreen(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Ver no GitHub")
+                                            Text("Abrir no app (GitHub)")
                                         }
                                     }
                                 }
