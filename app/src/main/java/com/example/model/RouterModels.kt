@@ -90,6 +90,7 @@ enum class ConnectionKind(val label: String) {
 
 data class WifiDetails(
     val ssid: String? = null,
+    val bssid: String? = null,
     val rssiDbm: Int? = null,
     val signalPercent: Int? = null,
     val linkSpeedMbps: Int? = null,
@@ -105,6 +106,74 @@ data class WifiDetails(
             frequencyMhz in 5925..7125 -> "6 GHz"
             else -> "$frequencyMhz MHz"
         }
+
+    val channel: Int?
+        get() = NetworkDetailFormatters.frequencyToChannel(frequencyMhz)
+}
+
+data class TrafficSpeed(
+    val downloadBitsPerSec: Long = 0L,
+    val uploadBitsPerSec: Long = 0L
+)
+
+object NetworkDetailFormatters {
+    fun frequencyToChannel(frequencyMhz: Int?): Int? {
+        val freq = frequencyMhz ?: return null
+        return when {
+            freq == 2484 -> 14
+            freq in 2412..2472 -> (freq - 2407) / 5
+            freq in 5035..5895 -> (freq - 5000) / 5
+            freq in 5955..7115 -> (freq - 5950) / 5
+            else -> null
+        }
+    }
+
+    fun prefixToSubnetMask(prefixLength: Int?): String? {
+        val prefix = prefixLength ?: return null
+        if (prefix !in 0..32) return null
+        val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+        return listOf(
+            (mask ushr 24) and 0xFFL,
+            (mask ushr 16) and 0xFFL,
+            (mask ushr 8) and 0xFFL,
+            mask and 0xFFL
+        ).joinToString(".")
+    }
+
+    fun computeBroadcastAddress(ipv4: String?, prefixLength: Int?): String? {
+        val ipStr = ipv4?.trim() ?: return null
+        val prefix = prefixLength ?: return null
+        if (prefix !in 0..32) return null
+        val parts = ipStr.split(".")
+        if (parts.size != 4) return null
+        val octets = parts.map { it.toIntOrNull() ?: return null }
+        if (octets.any { it !in 0..255 }) return null
+
+        val ipInt = (octets[0].toLong() shl 24) or
+            (octets[1].toLong() shl 16) or
+            (octets[2].toLong() shl 8) or
+            octets[3].toLong()
+        val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+        val broadcast = (ipInt or (mask.inv() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+
+        return listOf(
+            (broadcast ushr 24) and 0xFFL,
+            (broadcast ushr 16) and 0xFFL,
+            (broadcast ushr 8) and 0xFFL,
+            broadcast and 0xFFL
+        ).joinToString(".")
+    }
+
+    fun formatBitRate(bitsPerSec: Long): String {
+        val safe = bitsPerSec.coerceAtLeast(0L)
+        val ptBr = java.util.Locale.forLanguageTag("pt-BR")
+        return when {
+            safe < 1_000L -> "$safe b/s"
+            safe < 1_000_000L -> String.format(ptBr, "%.1f Kb/s", safe / 1_000.0)
+            safe < 1_000_000_000L -> String.format(ptBr, "%.2f Mb/s", safe / 1_000_000.0)
+            else -> String.format(ptBr, "%.2f Gb/s", safe / 1_000_000_000.0)
+        }
+    }
 }
 
 data class NetworkInfo(
@@ -119,7 +188,19 @@ data class NetworkInfo(
     val downstreamMbps: Int? = null,
     val upstreamMbps: Int? = null,
     val wifiDetails: WifiDetails? = null
-)
+) {
+    val subnetMask: String?
+        get() = NetworkDetailFormatters.prefixToSubnetMask(subnetMaskPrefix)
+
+    val broadcastAddress: String?
+        get() = NetworkDetailFormatters.computeBroadcastAddress(localIpv4, subnetMaskPrefix)
+
+    val dns1: String?
+        get() = dnsServers.getOrNull(0)
+
+    val dns2: String?
+        get() = dnsServers.getOrNull(1)
+}
 
 enum class ProbeStatus {
     IDLE,
@@ -313,6 +394,8 @@ data class RouterUiState(
     val webViewClearCounter: Int = 0,
     val probeHistory: List<ProbeHistoryEntry> = emptyList(),
     val networkInfo: NetworkInfo = NetworkInfo(),
+    val routerHostName: String? = null,
+    val trafficSpeed: TrafficSpeed = TrafficSpeed(),
     val probeResult: RouterProbeResult = RouterProbeResult(),
     val isRefreshing: Boolean = false,
     // App Updates

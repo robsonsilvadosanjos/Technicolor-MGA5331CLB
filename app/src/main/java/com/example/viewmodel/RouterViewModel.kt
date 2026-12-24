@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.net.ConnectivityManager
+import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import androidx.lifecycle.AndroidViewModel
@@ -26,6 +27,7 @@ import com.example.model.RouterProbeResult
 import com.example.model.RouterProtocol
 import com.example.model.RouterUiState
 import com.example.model.ThemeMode
+import com.example.model.TrafficSpeed
 import com.example.model.UpdateCheckStatus
 import com.example.model.WifiBand
 import com.example.model.WifiSecurityMode
@@ -62,6 +64,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var networkDebounceJob: Job? = null
     private var autoRefreshJob: Job? = null
+    private var speedMonitorJob: Job? = null
     private var pingJob: Job? = null
     private var portScanJob: Job? = null
     private var lanScanJob: Job? = null
@@ -151,6 +154,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+        startSpeedMonitor()
     }
 
     override fun onCleared() {
@@ -161,6 +165,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         }
         networkInspector.unregisterNetworkCallback(networkCallback)
         autoRefreshJob?.cancel()
+        speedMonitorJob?.cancel()
         pingJob?.cancel()
         portScanJob?.cancel()
         lanScanJob?.cancel()
@@ -172,9 +177,42 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         isAppInForeground = inForeground
         if (inForeground) {
             restartAutoRefreshLoop(_uiState.value.autoRefreshInterval)
+            startSpeedMonitor()
         } else {
             autoRefreshJob?.cancel()
             autoRefreshJob = null
+            speedMonitorJob?.cancel()
+            speedMonitorJob = null
+        }
+    }
+
+    private fun startSpeedMonitor() {
+        speedMonitorJob?.cancel()
+        speedMonitorJob = null
+        if (!isAppInForeground) return
+        speedMonitorJob = viewModelScope.launch(Dispatchers.IO) {
+            val initial = networkInspector.readTrafficCounters() ?: return@launch
+            var prevRx = initial.first
+            var prevTx = initial.second
+            var prevTime = SystemClock.elapsedRealtime()
+            while (isActive && isAppInForeground) {
+                delay(1000L)
+                val current = networkInspector.readTrafficCounters() ?: continue
+                val now = SystemClock.elapsedRealtime()
+                val dtMs = (now - prevTime).coerceAtLeast(1L)
+                if (current.first >= prevRx && current.second >= prevTx) {
+                    val downBps = ((current.first - prevRx) * 8L * 1000L) / dtMs
+                    val upBps = ((current.second - prevTx) * 8L * 1000L) / dtMs
+                    val nextSpeed = TrafficSpeed(downBps, upBps)
+                    _uiState.update { state ->
+                        if (state.trafficSpeed == nextSpeed) state
+                        else state.copy(trafficSpeed = nextSpeed)
+                    }
+                }
+                prevRx = current.first
+                prevTx = current.second
+                prevTime = now
+            }
         }
     }
 
@@ -213,6 +251,9 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
             )
             val freshInfo = withContext(Dispatchers.IO) {
                 networkInspector.readCurrentNetworkInfo()
+            }
+            val resolvedHost = withContext(Dispatchers.IO) {
+                networkInspector.resolveHostName(currentConfig.host)
             }
             val updatedHistory = if (recordHistory && probe.status != ProbeStatus.IDLE && probe.status != ProbeStatus.CHECKING) {
                 val entry = ProbeHistoryEntry(
@@ -254,6 +295,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 current.copy(
                     networkInfo = freshInfo,
+                    routerHostName = resolvedHost,
                     probeResult = probe,
                     probeHistory = updatedHistory,
                     wifiConfigState = wifiState,
@@ -839,14 +881,22 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
             p.httpCode?.let { appendLine("Código HTTP: $it") }
             p.serverHeader?.let { appendLine("Servidor: $it") }
             appendLine("Conexão: ${net.connectionKind.label}")
+            appendLine("Host: ${s.routerHostName ?: s.config.host}")
             net.localIpv4?.let { appendLine("IP local: $it${net.subnetMaskPrefix?.let { p -> "/$p" } ?: ""}") }
             net.detectedGateway?.let { appendLine("Gateway detectado: $it") }
-            if (net.dnsServers.isNotEmpty()) {
-                appendLine("DNS: ${net.dnsServers.joinToString(", ")}")
-            }
+            net.subnetMask?.let { appendLine("Subnet Mask: $it") }
+            net.broadcastAddress?.let { appendLine("Broadcast Address: $it") }
+            net.dns1?.let { appendLine("DNS Address 1: $it") }
+            net.dns2?.let { appendLine("DNS Address 2: $it") }
+            appendLine(
+                "Download: ${com.example.model.NetworkDetailFormatters.formatBitRate(s.trafficSpeed.downloadBitsPerSec)} • " +
+                    "Upload: ${com.example.model.NetworkDetailFormatters.formatBitRate(s.trafficSpeed.uploadBitsPerSec)}"
+            )
             wifi?.let {
                 it.ssid?.let { ssid -> appendLine("Wi-Fi: $ssid") }
+                it.bssid?.let { mac -> appendLine("MAC Address (BSSID): $mac") }
                 it.bandLabel?.let { band -> appendLine("Banda: $band (${it.frequencyMhz} MHz)") }
+                it.channel?.let { ch -> appendLine("Channel: $ch") }
                 it.rssiDbm?.let { rssi -> appendLine("Sinal: $rssi dBm (${it.signalPercent ?: 0}%)") }
                 it.linkSpeedMbps?.let { spd -> appendLine("Velocidade do link: $spd Mbps") }
             }

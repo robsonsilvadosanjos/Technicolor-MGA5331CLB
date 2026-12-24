@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.ConnectionKind
+import com.example.model.NetworkDetailFormatters
 import com.example.model.ProbeStatus
 import com.example.model.RouterUiState
 import com.example.ui.components.GlassCard
@@ -465,8 +468,11 @@ fun DashboardScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val meta = listOfNotNull(wifi.bandLabel, wifi.wifiStandard)
-                                        .joinToString(" • ")
+                                    val meta = listOfNotNull(
+                                        wifi.bandLabel,
+                                        wifi.channel?.let { "Canal $it" },
+                                        wifi.wifiStandard
+                                    ).joinToString(" • ")
                                     if (meta.isNotEmpty()) {
                                         Text(
                                             text = meta,
@@ -553,6 +559,245 @@ fun DashboardScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Advanced WiFi Router Details Card
+            item(key = "wifi_router_details") {
+                val hostLabel = uiState.routerHostName ?: config.host
+                val ipLabel = net.localIpv4 ?: "Não disponível"
+                val gatewayLabel = net.detectedGateway ?: config.host
+                val subnetMaskLabel = net.subnetMask ?: "Não disponível"
+                val macLabel = wifi?.bssid ?: when {
+                    wifi != null && !wifi.locationPermissionGranted -> "Requer localização"
+                    else -> "Restrito pelo Android"
+                }
+                val dns1Label = net.dns1 ?: "Não disponível"
+                val dns2Label = net.dns2 ?: "Não disponível"
+                val broadcastLabel = net.broadcastAddress ?: "Não disponível"
+                val freqLabel = wifi?.frequencyMhz?.let { "$it MHz" } ?: "Não disponível"
+                val channelLabel = wifi?.channel?.toString() ?: "Não disponível"
+                val downloadLabel = NetworkDetailFormatters.formatBitRate(uiState.trafficSpeed.downloadBitsPerSec)
+                val uploadLabel = NetworkDetailFormatters.formatBitRate(uiState.trafficSpeed.uploadBitsPerSec)
+                val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+
+                SectionTitle(
+                    title = "WiFi Router Details",
+                    icon = Icons.Default.Router,
+                    trailing = {
+                        TextButton(
+                            onClick = {
+                                val summary = buildString {
+                                    appendLine("WiFi Router Details")
+                                    appendLine("Host: $hostLabel")
+                                    appendLine("IP: $ipLabel")
+                                    appendLine("Download: $downloadLabel | Upload: $uploadLabel")
+                                    appendLine("Gateway: $gatewayLabel")
+                                    appendLine("Subnet Mask: $subnetMaskLabel")
+                                    appendLine("MAC Address: $macLabel")
+                                    appendLine("DNS Address 1: $dns1Label")
+                                    appendLine("DNS Address 2: $dns2Label")
+                                    appendLine("Broadcast Address: $broadcastLabel")
+                                    appendLine("Frequency: $freqLabel")
+                                    appendLine("Channel: $channelLabel")
+                                }.trim()
+                                clipboard.setText(AnnotatedString(summary))
+                                onCopyFeedback("Detalhes do roteador copiados")
+                            },
+                            modifier = Modifier.testTag("wifi_router_details_copy_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Copiar")
+                        }
+                    }
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Live Download / Upload Speed Strip
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("wifi_details_download_speed")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDownward,
+                                        contentDescription = "Download",
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Download",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = downloadLabel,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("wifi_details_upload_speed")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowUpward,
+                                        contentDescription = "Upload",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Upload",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = uploadLabel,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Column {
+                            KeyValueRow(label = "Host", value = hostLabel, monospace = true)
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(
+                                label = "IP",
+                                value = ipLabel,
+                                monospace = net.localIpv4 != null
+                            )
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(label = "Gateway", value = gatewayLabel, monospace = true)
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(
+                                label = "Subnet Mask",
+                                value = subnetMaskLabel,
+                                monospace = net.subnetMask != null
+                            )
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(
+                                label = "MAC Address",
+                                value = macLabel,
+                                monospace = wifi?.bssid != null,
+                                accentColor = if (wifi?.bssid == null) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(
+                                label = "DNS Address 1",
+                                value = dns1Label,
+                                monospace = net.dns1 != null
+                            )
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(
+                                label = "DNS Address 2",
+                                value = dns2Label,
+                                monospace = net.dns2 != null
+                            )
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(
+                                label = "Broadcast Address",
+                                value = broadcastLabel,
+                                monospace = net.broadcastAddress != null
+                            )
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(
+                                label = "Frequency",
+                                value = freqLabel,
+                                monospace = wifi?.frequencyMhz != null
+                            )
+                            HorizontalDivider(color = dividerColor)
+                            KeyValueRow(
+                                label = "Channel",
+                                value = channelLabel,
+                                monospace = wifi?.channel != null
+                            )
+                        }
+
+                        if (wifi != null && wifi.bssid == null && !wifi.locationPermissionGranted) {
+                            OutlinedButton(
+                                onClick = {
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("wifi_details_request_location_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Wifi,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Permitir leitura do MAC (BSSID)")
                             }
                         }
                     }

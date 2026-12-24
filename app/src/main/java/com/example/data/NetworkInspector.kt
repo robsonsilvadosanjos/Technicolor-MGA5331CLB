@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.TrafficStats
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
@@ -17,6 +18,7 @@ import com.example.model.NetworkInfo
 import com.example.model.WifiDetails
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.util.Locale
 
 class NetworkInspector(private val context: Context) {
 
@@ -125,6 +127,15 @@ class NetworkInspector(private val context: Context) {
             ?.removeSuffix("\"")
             ?.takeIf { it.isNotBlank() && it != "<unknown ssid>" && it != "0x" }
 
+        val rawBssid = info?.bssid
+            ?.trim()
+            ?.uppercase(Locale.US)
+            ?.takeIf {
+                it.isNotBlank() &&
+                    it != "02:00:00:00:00:00" &&
+                    it != "00:00:00:00:00:00"
+            }
+
         val rssi = info?.rssi?.takeIf { it in -120..-1 }
         val signalPct = rssi?.let {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wifiManager != null) {
@@ -154,6 +165,7 @@ class NetworkInspector(private val context: Context) {
 
         return WifiDetails(
             ssid = rawSsid,
+            bssid = rawBssid,
             rssiDbm = rssi,
             signalPercent = signalPct,
             linkSpeedMbps = linkSpeed,
@@ -162,6 +174,23 @@ class NetworkInspector(private val context: Context) {
             locationPermissionGranted = permitted
         )
     }
+
+    fun readTrafficCounters(): Pair<Long, Long>? {
+        val rx = TrafficStats.getTotalRxBytes()
+        val tx = TrafficStats.getTotalTxBytes()
+        val unsupported = TrafficStats.UNSUPPORTED.toLong()
+        if (rx == unsupported || tx == unsupported || rx < 0L || tx < 0L) {
+            return null
+        }
+        return rx to tx
+    }
+
+    fun resolveHostName(hostOrIp: String): String? = runCatching {
+        val clean = hostOrIp.trim()
+        if (clean.isEmpty()) return@runCatching null
+        val canonical = InetAddress.getByName(clean).canonicalHostName?.trim()
+        canonical?.takeIf { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+    }.getOrNull()
 
     fun registerNetworkCallback(onChanged: () -> Unit): ConnectivityManager.NetworkCallback? {
         val cm = connectivityManager ?: return null
