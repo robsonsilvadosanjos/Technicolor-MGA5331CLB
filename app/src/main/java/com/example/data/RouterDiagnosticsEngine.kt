@@ -39,7 +39,11 @@ class RouterDiagnosticsEngine {
         Pattern.CASE_INSENSITIVE or Pattern.DOTALL
     )
 
-    suspend fun probeRouter(config: RouterConfig, hasNetwork: Boolean): RouterProbeResult =
+    suspend fun probeRouter(
+        config: RouterConfig,
+        hasNetwork: Boolean,
+        timeoutMs: Int = 2500
+    ): RouterProbeResult =
         withContext(Dispatchers.IO) {
             if (!hasNetwork) {
                 return@withContext RouterProbeResult(
@@ -49,10 +53,12 @@ class RouterDiagnosticsEngine {
                 )
             }
 
+            val safeTimeoutMs = timeoutMs.coerceIn(1000, 10000)
+            val tcpQuickTimeout = (safeTimeoutMs * 0.55f).toInt().coerceIn(700, 4000)
             val host = config.host.trim()
-            val port80Deferred = async { tcpConnectLatency(host, 80, 900) }
-            val port443Deferred = async { tcpConnectLatency(host, 443, 900) }
-            val tcpTargetLatency = tcpConnectLatency(host, config.effectivePort, 1200)
+            val port80Deferred = async { tcpConnectLatency(host, 80, tcpQuickTimeout) }
+            val port443Deferred = async { tcpConnectLatency(host, 443, tcpQuickTimeout) }
+            val tcpTargetLatency = tcpConnectLatency(host, config.effectivePort, safeTimeoutMs)
 
             val port80Latency = port80Deferred.await()
             val port443Latency = port443Deferred.await()
@@ -75,10 +81,14 @@ class RouterDiagnosticsEngine {
             }
 
             val startNs = System.nanoTime()
+            val timedClient = httpClient.newBuilder()
+                .connectTimeout(safeTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(safeTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .build()
             val probeClient = if (config.protocol == com.example.model.RouterProtocol.HTTPS && isPrivateLanHost(host)) {
-                NetworkClientProvider.createLanClient(httpClient, host)
+                NetworkClientProvider.createLanClient(timedClient, host)
             } else {
-                httpClient
+                timedClient
             }
             try {
                 probeClient.newCall(request).execute().use { response ->

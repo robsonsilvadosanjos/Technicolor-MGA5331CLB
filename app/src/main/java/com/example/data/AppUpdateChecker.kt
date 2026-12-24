@@ -86,9 +86,28 @@ class AppUpdateChecker {
                     val json = JSONObject(body)
                     val tagName = json.optString("tag_name").trim()
                     val releaseName = json.optString("name").trim().ifBlank { tagName }
-                    val releaseNotes = json.optString("body").trim().take(420)
+                    val releaseNotes = json.optString("body").trim().take(600)
                     val htmlUrl = json.optString("html_url").trim()
                         .takeIf { it.startsWith("https://") }
+                    val publishedAt = json.optString("published_at").trim().takeIf { it.isNotBlank() }
+
+                    var apkUrl: String? = null
+                    var apkName: String? = null
+                    var apkSize: Long? = null
+                    val assets = json.optJSONArray("assets")
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val asset = assets.optJSONObject(i) ?: continue
+                            val name = asset.optString("name").trim()
+                            val downloadUrl = asset.optString("browser_download_url").trim()
+                            if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.startsWith("https://")) {
+                                apkUrl = downloadUrl
+                                apkName = name
+                                apkSize = asset.optLong("size", 0L).takeIf { it > 0L }
+                                break
+                            }
+                        }
+                    }
 
                     if (tagName.isBlank()) {
                         return@withContext AppUpdateCheckResult(
@@ -108,7 +127,11 @@ class AppUpdateChecker {
                             releaseTitle = releaseName,
                             releaseNotes = releaseNotes.takeIf { it.isNotBlank() },
                             releaseUrl = htmlUrl,
-                            message = "Nova versão disponível: $tagName (atual: v$currentVersion).",
+                            apkDownloadUrl = apkUrl,
+                            apkFileName = apkName,
+                            apkSizeBytes = apkSize,
+                            publishedAt = publishedAt,
+                            message = "Nova versão disponível: $tagName (instalada: v$currentVersion).",
                             checkedAtMillis = checkedAt
                         )
                     } else {
@@ -118,6 +141,10 @@ class AppUpdateChecker {
                             latestVersion = tagName,
                             releaseTitle = releaseName,
                             releaseUrl = htmlUrl,
+                            apkDownloadUrl = apkUrl,
+                            apkFileName = apkName,
+                            apkSizeBytes = apkSize,
+                            publishedAt = publishedAt,
                             message = "Você já está na versão mais recente (v$currentVersion).",
                             checkedAtMillis = checkedAt
                         )

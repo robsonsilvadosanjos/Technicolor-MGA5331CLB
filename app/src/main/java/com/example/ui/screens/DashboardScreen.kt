@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Http
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.NetworkCheck
@@ -100,10 +101,12 @@ fun DashboardScreen(
     onUpdateIp: (String) -> Unit,
     onCopyFeedback: (String) -> Unit,
     onPermissionUpdated: () -> Unit,
+    onClearHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
     var showEditIpDialog by remember { mutableStateOf(false) }
+    var expandHistory by remember { mutableStateOf(false) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -629,6 +632,167 @@ fun DashboardScreen(
                                 value = bw,
                                 monospace = true
                             )
+                        }
+                    }
+                }
+            }
+
+            // Recent Stability & Outage History Card
+            if (uiState.probeHistory.isNotEmpty()) {
+                item(key = "probe_history") {
+                    val history = uiState.probeHistory
+                    val outages = remember(history) {
+                        history.count { it.status == ProbeStatus.UNREACHABLE }
+                    }
+                    val avgLatency = remember(history) {
+                        history.mapNotNull { it.latencyMs }.takeIf { it.isNotEmpty() }?.average()
+                    }
+                    val visibleEntries = if (expandHistory) history else history.take(5)
+                    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    val timeFormatter = remember {
+                        SimpleDateFormat("HH:mm:ss", Locale.forLanguageTag("pt-BR"))
+                    }
+
+                    SectionTitle(
+                        title = "Histórico recente",
+                        icon = Icons.Default.History,
+                        trailing = {
+                            TextButton(
+                                onClick = onClearHistory,
+                                modifier = Modifier.testTag("history_clear_button")
+                            ) {
+                                Text("Limpar")
+                            }
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    GlassCard(
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Verificações",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${history.size}",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Quedas",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "$outages",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = if (outages > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Média",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = avgLatency?.let { String.format(Locale.US, "%.0f ms", it) } ?: "—",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(color = dividerColor)
+
+                            visibleEntries.forEachIndexed { idx, entry ->
+                                if (idx > 0) {
+                                    HorizontalDivider(color = dividerColor)
+                                }
+                                val entryColor = when (entry.status) {
+                                    ProbeStatus.ONLINE -> MaterialTheme.colorScheme.secondary
+                                    ProbeStatus.UNREACHABLE -> MaterialTheme.colorScheme.error
+                                    ProbeStatus.NO_NETWORK -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(entryColor)
+                                    )
+                                    Text(
+                                        text = timeFormatter.format(Date(entry.timestampMillis)),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = entry.host,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = when {
+                                            entry.status == ProbeStatus.ONLINE && entry.latencyMs != null -> "${entry.latencyMs} ms"
+                                            entry.status == ProbeStatus.ONLINE -> "Online"
+                                            entry.status == ProbeStatus.NO_NETWORK -> "Sem rede"
+                                            else -> "Queda"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = entryColor
+                                    )
+                                }
+                            }
+
+                            if (history.size > 5) {
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    TextButton(onClick = { expandHistory = !expandHistory }) {
+                                        Text(if (expandHistory) "Mostrar menos" else "Ver tudo (${history.size})")
+                                    }
+                                }
+                            }
                         }
                     }
                 }

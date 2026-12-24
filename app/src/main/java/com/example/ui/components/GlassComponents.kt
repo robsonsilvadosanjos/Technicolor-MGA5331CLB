@@ -49,10 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.model.GlassEffectMode
 import com.example.ui.theme.AuroraBlue
 import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.AuroraIndigo
 import com.example.ui.theme.AuroraTeal
+import com.example.ui.theme.LocalGlassEffectMode
 import com.example.ui.theme.LocalIsDarkTheme
 
 /**
@@ -65,7 +67,26 @@ fun LiquidGlassBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
+    val glassMode = LocalGlassEffectMode.current
     val baseColor = MaterialTheme.colorScheme.background
+
+    if (glassMode == GlassEffectMode.LIGHT) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = if (isDark) {
+                            listOf(baseColor, Color(0xFF0A1426))
+                        } else {
+                            listOf(baseColor, Color(0xFFE3EEF9))
+                        }
+                    )
+                ),
+            content = content
+        )
+        return
+    }
 
     Box(
         modifier = modifier
@@ -135,6 +156,37 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
+    val isLightMode = LocalGlassEffectMode.current == GlassEffectMode.LIGHT
+
+    if (isLightMode) {
+        val simpleFill = when {
+            accentColor != null -> accentColor.copy(alpha = if (isDark) 0.16f else 0.10f)
+            isDark -> Color(0xCC101B2E)
+            else -> Color(0xE6FFFFFF)
+        }
+        val simpleBorder = when {
+            accentColor != null -> accentColor.copy(alpha = if (isDark) 0.50f else 0.40f)
+            isDark -> Color.White.copy(alpha = 0.14f)
+            else -> Color(0xFF94A3B8).copy(alpha = 0.25f)
+        }
+        val lightMod = modifier
+            .clip(shape)
+            .background(simpleFill)
+            .border(width = 1.dp, color = simpleBorder, shape = shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = accentColor ?: MaterialTheme.colorScheme.primary),
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
+            )
+        Column(modifier = lightMod, content = content)
+        return
+    }
 
     val fillBrush = remember(isDark, accentColor) {
         when {

@@ -51,9 +51,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.RouterDiagnosticsEngine
+import com.example.model.GlassEffectMode
 import com.example.model.PingSample
 import com.example.model.ProbeStatus
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalGlassEffectMode
 
 @Composable
 fun StatusPill(
@@ -94,7 +96,8 @@ fun StatusPill(
     }
 
     val animatedBg by animateColorAsState(containerColor.copy(alpha = 0.78f), label = "status_bg")
-    val shouldPulse = status == ProbeStatus.ONLINE || status == ProbeStatus.CHECKING
+    val isLightGlass = LocalGlassEffectMode.current == GlassEffectMode.LIGHT
+    val shouldPulse = !isLightGlass && (status == ProbeStatus.ONLINE || status == ProbeStatus.CHECKING)
     val pulseAlpha = if (shouldPulse) {
         val transition = rememberInfiniteTransition(label = "status_pulse")
         val anim by transition.animateFloat(

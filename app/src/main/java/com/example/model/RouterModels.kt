@@ -11,6 +11,38 @@ enum class ThemeMode(val label: String) {
     LIGHT("Claro")
 }
 
+enum class GlassEffectMode(val label: String) {
+    FULL("Completo"),
+    LIGHT("Leve")
+}
+
+enum class AutoRefreshInterval(val seconds: Int, val label: String) {
+    MANUAL(0, "Manual"),
+    SEC_15(15, "15s"),
+    SEC_30(30, "30s"),
+    SEC_60(60, "60s")
+}
+
+enum class ConnectionTimeoutOption(val timeoutMs: Int, val label: String) {
+    FAST(1500, "1,5s"),
+    NORMAL(2500, "2,5s"),
+    PATIENT(5000, "5s"),
+    LONG(8000, "8s")
+}
+
+data class RouterProfile(
+    val id: String,
+    val config: RouterConfig
+)
+
+data class ProbeHistoryEntry(
+    val timestampMillis: Long,
+    val host: String,
+    val status: ProbeStatus,
+    val latencyMs: Long?,
+    val httpCode: Int?
+)
+
 enum class AppTab(val route: String) {
     DASHBOARD("dashboard"),
     WIFI("wifi"),
@@ -259,13 +291,27 @@ data class AppUpdateCheckResult(
     val releaseTitle: String? = null,
     val releaseNotes: String? = null,
     val releaseUrl: String? = null,
+    val apkDownloadUrl: String? = null,
+    val apkFileName: String? = null,
+    val apkSizeBytes: Long? = null,
+    val publishedAt: String? = null,
     val message: String = "",
     val checkedAtMillis: Long = 0L
 )
 
 data class RouterUiState(
     val config: RouterConfig = RouterConfig(),
+    val routerProfiles: List<RouterProfile> = emptyList(),
+    val activeProfileId: String? = null,
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val glassEffectMode: GlassEffectMode = GlassEffectMode.FULL,
+    val autoRefreshInterval: AutoRefreshInterval = AutoRefreshInterval.MANUAL,
+    val connectionTimeout: ConnectionTimeoutOption = ConnectionTimeoutOption.NORMAL,
+    val autoCheckUpdates: Boolean = true,
+    val notifyUpdates: Boolean = true,
+    val notifyOutages: Boolean = true,
+    val webViewClearCounter: Int = 0,
+    val probeHistory: List<ProbeHistoryEntry> = emptyList(),
     val networkInfo: NetworkInfo = NetworkInfo(),
     val probeResult: RouterProbeResult = RouterProbeResult(),
     val isRefreshing: Boolean = false,

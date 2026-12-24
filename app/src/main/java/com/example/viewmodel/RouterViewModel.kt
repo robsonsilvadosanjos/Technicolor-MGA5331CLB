@@ -2,18 +2,24 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.net.ConnectivityManager
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
+import com.example.data.AppNotificationHelper
 import com.example.data.AppUpdateChecker
 import com.example.data.NetworkInspector
 import com.example.data.RouterDiagnosticsEngine
 import com.example.data.RouterPreferencesRepository
 import com.example.data.RouterWifiApiClient
-import com.example.model.AppUpdateCheckResult
+import com.example.model.AutoRefreshInterval
+import com.example.model.ConnectionTimeoutOption
 import com.example.model.DiagnosticsSubTab
+import com.example.model.GlassEffectMode
 import com.example.model.PingSample
 import com.example.model.PingStats
+import com.example.model.ProbeHistoryEntry
 import com.example.model.ProbeStatus
 import com.example.model.RouterConfig
 import com.example.model.RouterProbeResult
@@ -55,11 +61,15 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var networkDebounceJob: Job? = null
+    private var autoRefreshJob: Job? = null
     private var pingJob: Job? = null
     private var portScanJob: Job? = null
     private var lanScanJob: Job? = null
     private var dnsJob: Job? = null
     private var initialProbeDone = false
+    private var autoUpdateCheckedOnce = false
+    private var isAppInForeground = true
+    private var lastSettledStatus: ProbeStatus? = null
 
     private val callbackLock = Any()
 
@@ -71,12 +81,23 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                     val previousProtocol = _uiState.value.config.protocol
                     val previousPort = _uiState.value.config.port
 
+                    val previousInterval = _uiState.value.autoRefreshInterval
+
                     _uiState.update { current ->
                         val shouldUpdatePingTarget =
                             !current.isPinging && (current.pingTargetHost == previousHost || current.pingSamples.isEmpty())
                         current.copy(
                             config = stored.config,
+                            routerProfiles = stored.profiles,
+                            activeProfileId = stored.activeProfileId,
                             themeMode = stored.themeMode,
+                            glassEffectMode = stored.glassEffectMode,
+                            autoRefreshInterval = stored.autoRefreshInterval,
+                            connectionTimeout = stored.connectionTimeout,
+                            autoCheckUpdates = stored.autoCheckUpdates,
+                            notifyUpdates = stored.notifyUpdates,
+                            notifyOutages = stored.notifyOutages,
+                            probeHistory = stored.probeHistory,
                             updateRepoSlug = stored.updateRepoSlug,
                             updateCheckResult = if (current.updateCheckResult.status == UpdateCheckStatus.IDLE) {
                                 current.updateCheckResult.copy(
@@ -89,6 +110,19 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                             pingTargetHost = if (shouldUpdatePingTarget) stored.config.host else current.pingTargetHost,
                             pingTargetPort = if (shouldUpdatePingTarget) stored.config.effectivePort else current.pingTargetPort
                         )
+                    }
+
+                    if (!autoUpdateCheckedOnce) {
+                        autoUpdateCheckedOnce = true
+                        val sixHoursMs = 6 * 60 * 60 * 1000L
+                        val stale = System.currentTimeMillis() - stored.lastUpdateCheckMillis > sixHoursMs
+                        if (stored.autoCheckUpdates && stored.updateRepoSlug.isNotBlank() && stale) {
+                            checkForAppUpdates(stored.updateRepoSlug, silent = true)
+                        }
+                    }
+
+                    if (previousInterval != stored.autoRefreshInterval || autoRefreshJob == null) {
+                        restartAutoRefreshLoop(stored.autoRefreshInterval)
                     }
 
                     if (!initialProbeDone ||
@@ -126,17 +160,45 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
             networkDebounceJob = null
         }
         networkInspector.unregisterNetworkCallback(networkCallback)
+        autoRefreshJob?.cancel()
         pingJob?.cancel()
         portScanJob?.cancel()
         lanScanJob?.cancel()
         dnsJob?.cancel()
     }
 
-    fun refreshNetworkAndProbe() {
+    fun setAppInForeground(inForeground: Boolean) {
+        if (isAppInForeground == inForeground) return
+        isAppInForeground = inForeground
+        if (inForeground) {
+            restartAutoRefreshLoop(_uiState.value.autoRefreshInterval)
+        } else {
+            autoRefreshJob?.cancel()
+            autoRefreshJob = null
+        }
+    }
+
+    private fun restartAutoRefreshLoop(interval: AutoRefreshInterval) {
+        autoRefreshJob?.cancel()
+        autoRefreshJob = null
+        if (!isAppInForeground || interval == AutoRefreshInterval.MANUAL) return
+        autoRefreshJob = viewModelScope.launch {
+            while (isActive) {
+                delay(interval.seconds * 1000L)
+                if (!_uiState.value.isRefreshing) {
+                    refreshNetworkAndProbe(recordHistory = true)
+                }
+            }
+        }
+    }
+
+    fun refreshNetworkAndProbe(recordHistory: Boolean = true) {
         viewModelScope.launch {
             val info = withContext(Dispatchers.IO) {
                 networkInspector.readCurrentNetworkInfo()
             }
+            val currentConfig = _uiState.value.config
+            val timeoutMs = _uiState.value.connectionTimeout.timeoutMs
             _uiState.update {
                 it.copy(
                     networkInfo = info,
@@ -145,11 +207,43 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             val probe = diagnosticsEngine.probeRouter(
-                config = _uiState.value.config,
-                hasNetwork = info.isConnected
+                config = currentConfig,
+                hasNetwork = info.isConnected,
+                timeoutMs = timeoutMs
             )
             val freshInfo = withContext(Dispatchers.IO) {
                 networkInspector.readCurrentNetworkInfo()
+            }
+            val updatedHistory = if (recordHistory && probe.status != ProbeStatus.IDLE && probe.status != ProbeStatus.CHECKING) {
+                val entry = ProbeHistoryEntry(
+                    timestampMillis = probe.checkedAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    host = currentConfig.host,
+                    status = probe.status,
+                    latencyMs = probe.latencyMs,
+                    httpCode = probe.httpCode
+                )
+                (listOf(entry) + _uiState.value.probeHistory).take(RouterPreferencesRepository.MAX_HISTORY_ENTRIES)
+            } else {
+                _uiState.value.probeHistory
+            }
+
+            // Trigger router outage / recovery notifications on meaningful status transitions
+            val prevStatus = lastSettledStatus
+            if (probe.status == ProbeStatus.ONLINE || probe.status == ProbeStatus.UNREACHABLE) {
+                if (_uiState.value.notifyOutages && prevStatus != null && prevStatus != probe.status) {
+                    val app = getApplication<Application>()
+                    if (prevStatus == ProbeStatus.ONLINE && probe.status == ProbeStatus.UNREACHABLE) {
+                        AppNotificationHelper.notifyRouterOutage(app, currentConfig.name, currentConfig.host)
+                    } else if (prevStatus == ProbeStatus.UNREACHABLE && probe.status == ProbeStatus.ONLINE) {
+                        AppNotificationHelper.notifyRouterRecovered(
+                            app,
+                            currentConfig.name,
+                            currentConfig.host,
+                            probe.latencyMs
+                        )
+                    }
+                }
+                lastSettledStatus = probe.status
             }
             _uiState.update { current ->
                 val detectedSsid = freshInfo.wifiDetails?.ssid
@@ -161,9 +255,13 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 current.copy(
                     networkInfo = freshInfo,
                     probeResult = probe,
+                    probeHistory = updatedHistory,
                     wifiConfigState = wifiState,
                     isRefreshing = false
                 )
+            }
+            if (recordHistory && updatedHistory.isNotEmpty()) {
+                preferencesRepository.saveProbeHistory(updatedHistory)
             }
         }
     }
@@ -452,6 +550,74 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setGlassEffectMode(mode: GlassEffectMode) {
+        viewModelScope.launch {
+            preferencesRepository.saveGlassEffectMode(mode)
+            _messages.tryEmit("Efeito visual alterado para ${mode.label}")
+        }
+    }
+
+    fun setAutoRefreshInterval(interval: AutoRefreshInterval) {
+        viewModelScope.launch {
+            preferencesRepository.saveAutoRefreshInterval(interval)
+            restartAutoRefreshLoop(interval)
+            _messages.tryEmit(
+                if (interval == AutoRefreshInterval.MANUAL) "Atualização automática desativada"
+                else "Atualização automática a cada ${interval.label}"
+            )
+        }
+    }
+
+    fun setConnectionTimeout(option: ConnectionTimeoutOption) {
+        viewModelScope.launch {
+            preferencesRepository.saveConnectionTimeout(option)
+            _messages.tryEmit("Tempo limite ajustado para ${option.label}")
+        }
+    }
+
+    fun saveAsNewProfile(config: RouterConfig) {
+        viewModelScope.launch {
+            preferencesRepository.saveNewProfile(config)
+            _messages.tryEmit("Perfil \"${config.name}\" salvo (${config.host})")
+        }
+    }
+
+    fun selectRouterProfile(profileId: String) {
+        viewModelScope.launch {
+            preferencesRepository.selectProfile(profileId)
+            _messages.tryEmit("Perfil de roteador alternado")
+        }
+    }
+
+    fun deleteRouterProfile(profileId: String) {
+        viewModelScope.launch {
+            preferencesRepository.deleteProfile(profileId)
+            _messages.tryEmit("Perfil removido")
+        }
+    }
+
+    fun clearProbeHistory() {
+        viewModelScope.launch {
+            preferencesRepository.clearProbeHistory()
+            _uiState.update { it.copy(probeHistory = emptyList()) }
+            _messages.tryEmit("Histórico de verificações limpo")
+        }
+    }
+
+    fun clearWebViewCacheAndCookies() {
+        runCatching {
+            CookieManager.getInstance().apply {
+                removeAllCookies(null)
+                flush()
+            }
+        }
+        runCatching {
+            WebStorage.getInstance().deleteAllData()
+        }
+        _uiState.update { it.copy(webViewClearCounter = it.webViewClearCounter + 1) }
+        _messages.tryEmit("Cache e cookies do painel limpos")
+    }
+
     fun resetToDefaultRouter() {
         viewModelScope.launch {
             preferencesRepository.resetRouterToDefault()
@@ -459,21 +625,51 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun checkForAppUpdates(repoSlugInput: String) {
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.saveAutoCheckUpdates(enabled)
+        }
+    }
+
+    fun setNotifyUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.saveNotifyUpdates(enabled)
+        }
+    }
+
+    fun setNotifyOutages(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.saveNotifyOutages(enabled)
+        }
+    }
+
+    fun sendTestNotification(): Boolean {
+        val sent = AppNotificationHelper.notifyTest(getApplication())
+        if (sent) {
+            _messages.tryEmit("Notificação de teste enviada")
+        } else {
+            _messages.tryEmit("Permita as notificações nas configurações do app")
+        }
+        return sent
+    }
+
+    fun checkForAppUpdates(repoSlugInput: String, silent: Boolean = false) {
         val normalized = AppUpdateChecker.normalizeRepoSlug(repoSlugInput)
         viewModelScope.launch {
-            if (normalized.isEmpty() || AppUpdateChecker.isValidRepoSlug(normalized)) {
+            if (!silent && (normalized.isEmpty() || AppUpdateChecker.isValidRepoSlug(normalized))) {
                 preferencesRepository.saveUpdateRepoSlug(normalized)
             }
-            _uiState.update {
-                it.copy(
-                    updateRepoSlug = normalized,
-                    updateCheckResult = it.updateCheckResult.copy(
-                        status = UpdateCheckStatus.CHECKING,
-                        currentVersion = BuildConfig.VERSION_NAME,
-                        message = "Verificando atualizações…"
+            if (!silent) {
+                _uiState.update {
+                    it.copy(
+                        updateRepoSlug = normalized,
+                        updateCheckResult = it.updateCheckResult.copy(
+                            status = UpdateCheckStatus.CHECKING,
+                            currentVersion = BuildConfig.VERSION_NAME,
+                            message = "Verificando atualizações…"
+                        )
                     )
-                )
+                }
             }
             val result = updateChecker.checkLatestRelease(normalized)
             if (result.status == UpdateCheckStatus.UP_TO_DATE ||
@@ -481,9 +677,17 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
             ) {
                 preferencesRepository.saveLastUpdateCheckMillis(result.checkedAtMillis)
             }
-            _uiState.update {
-                it.copy(
-                    updateCheckResult = result
+            if (!silent || result.status == UpdateCheckStatus.UPDATE_AVAILABLE) {
+                _uiState.update {
+                    it.copy(updateCheckResult = result)
+                }
+            }
+            if (result.status == UpdateCheckStatus.UPDATE_AVAILABLE && _uiState.value.notifyUpdates) {
+                AppNotificationHelper.notifyUpdateAvailable(
+                    context = getApplication(),
+                    latestVersion = result.latestVersion ?: "nova versão",
+                    apkUrl = result.apkDownloadUrl,
+                    releaseUrl = result.releaseUrl
                 )
             }
         }
@@ -645,6 +849,12 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 it.bandLabel?.let { band -> appendLine("Banda: $band (${it.frequencyMhz} MHz)") }
                 it.rssiDbm?.let { rssi -> appendLine("Sinal: $rssi dBm (${it.signalPercent ?: 0}%)") }
                 it.linkSpeedMbps?.let { spd -> appendLine("Velocidade do link: $spd Mbps") }
+            }
+            if (s.probeHistory.isNotEmpty()) {
+                val outages = s.probeHistory.count { it.status == ProbeStatus.UNREACHABLE }
+                val avgLat = s.probeHistory.mapNotNull { it.latencyMs }.takeIf { it.isNotEmpty() }?.average()
+                appendLine("Histórico (${s.probeHistory.size} checks): $outages quedas" +
+                    (avgLat?.let { String.format(java.util.Locale.US, " • média %.1f ms", it) } ?: ""))
             }
         }.trim()
     }

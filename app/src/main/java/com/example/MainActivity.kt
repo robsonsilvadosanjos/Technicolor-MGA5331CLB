@@ -1,9 +1,11 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,6 +72,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -78,6 +81,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.AppNotificationHelper
 import com.example.model.AppTab
 import com.example.model.ProbeStatus
 import com.example.model.ThemeMode
@@ -165,7 +169,10 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
 
-            MeuRoteadorTheme(themeMode = uiState.themeMode) {
+            MeuRoteadorTheme(
+                themeMode = uiState.themeMode,
+                glassEffectMode = uiState.glassEffectMode
+            ) {
                 MeuRoteadorApp(viewModel = viewModel)
             }
         }
@@ -193,6 +200,55 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
     }
 
     var hasLocalNetworkPermission by remember { mutableStateOf(checkLocalNetworkGranted()) }
+    var hasNotificationPermission by remember {
+        mutableStateOf(AppNotificationHelper.hasNotificationPermission(context))
+    }
+    var askedNotificationPermissionOnce by rememberSaveable { mutableStateOf(false) }
+
+    val openNotificationSettings: () -> Unit = {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = android.net.Uri.fromParts("package", context.packageName, null)
+            }
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted || AppNotificationHelper.hasNotificationPermission(context)
+        scope.launch {
+            if (hasNotificationPermission) {
+                snackbarHostState.showSnackbar("Notificações ativadas")
+            } else {
+                snackbarHostState.showSnackbar("Permissão negada. Você pode ativar nas configurações do sistema.")
+            }
+        }
+    }
+
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val activity = context as? ComponentActivity
+            val shouldShowRationale = activity != null &&
+                ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            if (!askedNotificationPermissionOnce || shouldShowRationale) {
+                askedNotificationPermissionOnce = true
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                openNotificationSettings()
+            }
+        } else {
+            openNotificationSettings()
+        }
+    }
 
     val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -213,24 +269,32 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
         }
     }
 
-    // Automatically request ACCESS_LOCAL_NETWORK once on launch on Android 17+ (targetSdk 37)
+    // Create notification channels once and request ACCESS_LOCAL_NETWORK on Android 17+ (targetSdk 37)
     LaunchedEffect(Unit) {
+        AppNotificationHelper.ensureChannels(context)
+        hasNotificationPermission = AppNotificationHelper.hasNotificationPermission(context)
         if (Build.VERSION.SDK_INT >= 37 && !hasLocalNetworkPermission) {
             localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
         }
     }
 
-    // Re-check permission if the user enables "Nearby devices" in system Settings and returns
+    // Re-check permissions if the user enables them in system Settings and returns
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val nowGranted = checkLocalNetworkGranted()
-                if (nowGranted != hasLocalNetworkPermission) {
-                    hasLocalNetworkPermission = nowGranted
-                    if (nowGranted) {
-                        viewModel.refreshNetworkAndProbe()
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.setAppInForeground(true)
+                Lifecycle.Event.ON_STOP -> viewModel.setAppInForeground(false)
+                Lifecycle.Event.ON_RESUME -> {
+                    val nowGranted = checkLocalNetworkGranted()
+                    if (nowGranted != hasLocalNetworkPermission) {
+                        hasLocalNetworkPermission = nowGranted
+                        if (nowGranted) {
+                            viewModel.refreshNetworkAndProbe()
+                        }
                     }
+                    hasNotificationPermission = AppNotificationHelper.hasNotificationPermission(context)
                 }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -365,6 +429,7 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                             isActiveTab = webActive,
                             hasLocalNetworkPermission = hasLocalNetworkPermission,
                             onRequestLocalNetworkPermission = requestLocalNetworkPermission,
+                            clearCacheSignal = uiState.webViewClearCounter,
                             overrideUrl = uiState.wifiConfigState.pendingWebAdminUrl,
                             onOverrideUrlConsumed = { viewModel.consumePendingWebAdminUrl() },
                             onToggleProtocol = viewModel::toggleProtocol,
@@ -391,13 +456,14 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                                     uiState = uiState,
                                     hasLocalNetworkPermission = hasLocalNetworkPermission,
                                     onRequestLocalNetworkPermission = requestLocalNetworkPermission,
-                                    onRefresh = viewModel::refreshNetworkAndProbe,
+                                    onRefresh = { viewModel.refreshNetworkAndProbe() },
                                     onOpenWifiConfig = { currentTab = AppTab.WIFI },
                                     onOpenWebAdmin = { currentTab = AppTab.WEB_ADMIN },
                                     onOpenDiagnostics = { currentTab = AppTab.DIAGNOSTICS },
                                     onUpdateIp = viewModel::updateGatewayIp,
                                     onCopyFeedback = showFeedback,
-                                    onPermissionUpdated = viewModel::refreshNetworkOnly
+                                    onPermissionUpdated = viewModel::refreshNetworkOnly,
+                                    onClearHistory = viewModel::clearProbeHistory
                                 )
                                 AppTab.WIFI -> WifiConfigScreen(
                                     uiState = uiState,
@@ -443,13 +509,37 @@ fun MeuRoteadorApp(viewModel: RouterViewModel) {
                                 )
                                 AppTab.SETTINGS -> SettingsScreen(
                                     config = uiState.config,
+                                    profiles = uiState.routerProfiles,
+                                    activeProfileId = uiState.activeProfileId,
                                     themeMode = uiState.themeMode,
+                                    glassEffectMode = uiState.glassEffectMode,
+                                    autoRefreshInterval = uiState.autoRefreshInterval,
+                                    connectionTimeout = uiState.connectionTimeout,
+                                    probeHistoryCount = uiState.probeHistory.size,
+                                    hasNotificationPermission = hasNotificationPermission,
+                                    autoCheckUpdates = uiState.autoCheckUpdates,
+                                    notifyUpdates = uiState.notifyUpdates,
+                                    notifyOutages = uiState.notifyOutages,
                                     updateRepoSlug = uiState.updateRepoSlug,
                                     updateCheckResult = uiState.updateCheckResult,
                                     onSaveConfig = viewModel::saveRouterConfig,
+                                    onSaveNewProfile = viewModel::saveAsNewProfile,
+                                    onSelectProfile = viewModel::selectRouterProfile,
+                                    onDeleteProfile = viewModel::deleteRouterProfile,
                                     onResetDefault = viewModel::resetToDefaultRouter,
                                     onSelectTheme = viewModel::setThemeMode,
-                                    onCheckForUpdates = viewModel::checkForAppUpdates,
+                                    onSelectGlassMode = viewModel::setGlassEffectMode,
+                                    onSelectAutoRefresh = viewModel::setAutoRefreshInterval,
+                                    onSelectTimeout = viewModel::setConnectionTimeout,
+                                    onClearWebViewCache = viewModel::clearWebViewCacheAndCookies,
+                                    onClearHistory = viewModel::clearProbeHistory,
+                                    onRequestNotificationPermission = requestNotificationPermission,
+                                    onOpenNotificationSettings = openNotificationSettings,
+                                    onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
+                                    onSetNotifyUpdates = viewModel::setNotifyUpdates,
+                                    onSetNotifyOutages = viewModel::setNotifyOutages,
+                                    onSendTestNotification = { viewModel.sendTestNotification() },
+                                    onCheckForUpdates = { repo -> viewModel.checkForAppUpdates(repo) },
                                     onBuildReport = viewModel::buildShareReport
                                 )
                                 AppTab.WEB_ADMIN -> Unit

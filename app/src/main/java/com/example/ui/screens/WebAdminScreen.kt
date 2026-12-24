@@ -104,6 +104,7 @@ fun WebAdminScreen(
     isActiveTab: Boolean,
     hasLocalNetworkPermission: Boolean = true,
     onRequestLocalNetworkPermission: () -> Unit = {},
+    clearCacheSignal: Int = 0,
     overrideUrl: String? = null,
     onOverrideUrlConsumed: () -> Unit = {},
     onToggleProtocol: () -> Unit,
@@ -151,6 +152,19 @@ fun WebAdminScreen(
             pageError = null
             val target = currentUrl.ifBlank { baseUrl }
             webViewRef?.loadUrl(target)
+        }
+    }
+
+    // Clear live WebView cache/history/form data when requested from Settings
+    LaunchedEffect(clearCacheSignal) {
+        if (clearCacheSignal > 0) {
+            webViewRef?.apply {
+                clearCache(true)
+                clearHistory()
+                clearFormData()
+                pageError = null
+                loadUrl(baseUrl)
+            }
         }
     }
 

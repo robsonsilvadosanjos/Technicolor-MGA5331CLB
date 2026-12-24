@@ -10,9 +10,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.dp
+import com.example.model.GlassEffectMode
 import com.example.model.ThemeMode
 
 val LocalIsDarkTheme = compositionLocalOf { true }
+val LocalGlassEffectMode = compositionLocalOf { GlassEffectMode.FULL }
 
 private val DarkColorScheme = darkColorScheme(
     primary = SignalCyan,
@@ -89,6 +91,7 @@ private val AppShapes = Shapes(
 @Composable
 fun MeuRoteadorTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
+    glassEffectMode: GlassEffectMode = GlassEffectMode.FULL,
     content: @Composable () -> Unit
 ) {
     val useDarkTheme = when (themeMode) {
@@ -97,7 +100,10 @@ fun MeuRoteadorTheme(
         ThemeMode.LIGHT -> false
     }
 
-    CompositionLocalProvider(LocalIsDarkTheme provides useDarkTheme) {
+    CompositionLocalProvider(
+        LocalIsDarkTheme provides useDarkTheme,
+        LocalGlassEffectMode provides glassEffectMode
+    ) {
         MaterialTheme(
             colorScheme = if (useDarkTheme) DarkColorScheme else LightColorScheme,
             typography = AppTypography,
