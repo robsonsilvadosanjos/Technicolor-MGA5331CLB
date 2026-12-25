@@ -13,7 +13,7 @@
     <string name="wifi_detect_gateway">Detectar roteador</string>
     <string name="wifi_read_from_router">Ler do roteador</string>
     <string name="wifi_apply_to_router">Aplicar no roteador</string>
-    <string name="wifi_open_in_web_admin">Abrir no Admin Web</string>
+    <string name="wifi_open_in_web_admin">Abrir no painel interno</string>
     <string name="wifi_generate_password">Gerar senha forte</string>
     <string name="wifi_ssid_label">Nome da rede (SSID)</string>
     <string name="wifi_password_label">Senha de segurança</string>

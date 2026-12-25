@@ -558,27 +558,18 @@ fun MeuRoteadorApp(
                                     uiState = uiState,
                                     onUpdateAdminUsername = viewModel::updateWifiAdminUsername,
                                     onUpdateAdminPassword = viewModel::updateWifiAdminPassword,
-                                    onDetectGateway = viewModel::detectWifiGateway,
-                                    onReadFromGateway = viewModel::readWifiFromGateway,
-                                    onUpdateBand = viewModel::updateWifiBand,
-                                    onUpdateSsid = viewModel::updateWifiSsid,
-                                    onUpdateWifiPassword = viewModel::updateWifiPassword,
-                                    onUpdateSecurityMode = viewModel::updateWifiSecurityMode,
-                                    onUpdateChannel = viewModel::updateWifiChannel,
-                                    onUpdateHidden = viewModel::updateWifiHidden,
+                                    onUpdateLoginEndpoint = viewModel::updateWifiLoginEndpoint,
                                     onUpdateReadEndpoint = viewModel::updateWifiReadEndpoint,
-                                    onUpdateWriteEndpoint = viewModel::updateWifiWriteEndpoint,
-                                    onUpdateHttpMethod = viewModel::updateWifiHttpMethod,
-                                    onUpdateUseJsonBody = viewModel::updateWifiUseJsonBody,
-                                    onGeneratePassword = viewModel::generateStrongWifiPassword,
-                                    onApplyToGateway = viewModel::applyWifiToGateway,
+                                    onDetectGateway = viewModel::detectWifiGateway,
+                                    onLoginToGateway = viewModel::loginToWifiGateway,
+                                    onLogoutGateway = viewModel::logoutWifiGateway,
+                                    onReadFromGateway = viewModel::readWifiFromGateway,
                                     onOpenInWebAdmin = {
                                         viewModel.requestOpenWifiInWebAdmin()
                                         hasVisitedWebAdmin = true
                                         currentTab = AppTab.WEB_ADMIN
                                     },
-                                    onPermissionUpdated = viewModel::refreshNetworkOnly,
-                                    onNotify = showFeedback
+                                    onPermissionUpdated = viewModel::refreshNetworkOnly
                                 )
                                 AppTab.DIAGNOSTICS -> DiagnosticsScreen(
                                     uiState = uiState,
@@ -598,8 +589,6 @@ fun MeuRoteadorApp(
                                 )
                                 AppTab.SETTINGS -> SettingsScreen(
                                     config = uiState.config,
-                                    profiles = uiState.routerProfiles,
-                                    activeProfileId = uiState.activeProfileId,
                                     themeMode = uiState.themeMode,
                                     glassEffectMode = uiState.glassEffectMode,
                                     autoRefreshInterval = uiState.autoRefreshInterval,
@@ -613,11 +602,6 @@ fun MeuRoteadorApp(
                                     updateCheckResult = uiState.updateCheckResult,
                                     inAppUpdateState = uiState.inAppUpdateState,
                                     canInstallPackages = canInstallPackages,
-                                    onSaveConfig = viewModel::saveRouterConfig,
-                                    onSaveNewProfile = viewModel::saveAsNewProfile,
-                                    onSelectProfile = viewModel::selectRouterProfile,
-                                    onDeleteProfile = viewModel::deleteRouterProfile,
-                                    onResetDefault = viewModel::resetToDefaultRouter,
                                     onSelectTheme = viewModel::setThemeMode,
                                     onSelectGlassMode = viewModel::setGlassEffectMode,
                                     onSelectAutoRefresh = viewModel::setAutoRefreshInterval,

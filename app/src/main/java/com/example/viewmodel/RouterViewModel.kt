@@ -392,6 +392,62 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(wifiConfigState = it.wifiConfigState.copy(useJsonBody = useJson)) }
     }
 
+    fun updateWifiLoginEndpoint(path: String) {
+        _uiState.update { it.copy(wifiConfigState = it.wifiConfigState.copy(loginEndpointPath = path)) }
+    }
+
+    fun loginToWifiGateway() {
+        val state = _uiState.value
+        val wifi = state.wifiConfigState
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    wifiConfigState = it.wifiConfigState.copy(
+                        isLoggingIn = true,
+                        authStatusMessage = null,
+                        authStatusSuccess = null
+                    )
+                )
+            }
+            val result = wifiApiClient.loginToGateway(
+                config = state.config,
+                username = wifi.adminUsername,
+                password = wifi.adminPassword,
+                loginPath = wifi.loginEndpointPath
+            )
+            _uiState.update { current ->
+                current.copy(
+                    wifiConfigState = current.wifiConfigState.copy(
+                        isLoggingIn = false,
+                        isAuthenticated = result.success,
+                        sessionCookieCount = result.cookieCount,
+                        authStatusMessage = result.message,
+                        authStatusSuccess = result.success
+                    )
+                )
+            }
+            if (result.success) {
+                _messages.tryEmit("Login realizado em ${state.config.host}")
+            }
+        }
+    }
+
+    fun logoutWifiGateway() {
+        val host = _uiState.value.config.host
+        wifiApiClient.logoutFromGateway(host)
+        _uiState.update {
+            it.copy(
+                wifiConfigState = it.wifiConfigState.copy(
+                    isAuthenticated = false,
+                    sessionCookieCount = 0,
+                    authStatusMessage = "Sessão encerrada neste aparelho.",
+                    authStatusSuccess = null
+                )
+            )
+        }
+        _messages.tryEmit("Sessão encerrada")
+    }
+
     fun generateStrongWifiPassword() {
         val pwd = RouterWifiApiClient.generateStrongPassword(16)
         _uiState.update {

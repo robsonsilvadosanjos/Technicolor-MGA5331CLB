@@ -24,15 +24,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -46,9 +43,6 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Router
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -82,12 +76,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
-import com.example.data.RouterDiagnosticsEngine
 import com.example.model.AppUpdateCheckResult
 import com.example.model.AutoRefreshInterval
 import com.example.model.ConnectionTimeoutOption
@@ -95,8 +87,6 @@ import com.example.model.GlassEffectMode
 import com.example.model.InAppUpdatePhase
 import com.example.model.InAppUpdateState
 import com.example.model.RouterConfig
-import com.example.model.RouterProfile
-import com.example.model.RouterProtocol
 import com.example.model.SecurityTip
 import com.example.model.ThemeMode
 import com.example.model.UpdateCheckStatus
@@ -140,8 +130,6 @@ private fun formatApkSize(bytes: Long?): String? {
 @Composable
 fun SettingsScreen(
     config: RouterConfig,
-    profiles: List<RouterProfile> = emptyList(),
-    activeProfileId: String? = null,
     themeMode: ThemeMode,
     glassEffectMode: GlassEffectMode = GlassEffectMode.FULL,
     autoRefreshInterval: AutoRefreshInterval = AutoRefreshInterval.MANUAL,
@@ -155,11 +143,6 @@ fun SettingsScreen(
     updateCheckResult: AppUpdateCheckResult = AppUpdateCheckResult(),
     inAppUpdateState: InAppUpdateState = InAppUpdateState(),
     canInstallPackages: Boolean = true,
-    onSaveConfig: (RouterConfig) -> Unit,
-    onSaveNewProfile: (RouterConfig) -> Unit = {},
-    onSelectProfile: (String) -> Unit = {},
-    onDeleteProfile: (String) -> Unit = {},
-    onResetDefault: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectGlassMode: (GlassEffectMode) -> Unit = {},
     onSelectAutoRefresh: (AutoRefreshInterval) -> Unit = {},
@@ -184,17 +167,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
 
-    var name by remember(config.name) { mutableStateOf(config.name) }
-    var host by remember(config.host) { mutableStateOf(config.host) }
-    var protocol by remember(config.protocol) { mutableStateOf(config.protocol) }
-    var portText by remember(config.port) { mutableStateOf(config.port?.toString().orEmpty()) }
-    var desktopDefault by remember(config.desktopModeDefault) {
-        mutableStateOf(config.desktopModeDefault)
-    }
     var repoInput by remember(updateRepoSlug) { mutableStateOf(updateRepoSlug) }
-
-    var hostError by remember { mutableStateOf<String?>(null) }
-    var portError by remember { mutableStateOf<String?>(null) }
     var expandedTipIndex by remember { mutableStateOf<Int?>(0) }
 
     val tips = remember {
@@ -225,10 +198,6 @@ fun SettingsScreen(
                 recommendation = "Use a rede 5 GHz para TVs, consoles e celulares próximos ao roteador."
             )
         )
-    }
-
-    val presets = remember {
-        listOf("192.168.0.1", "192.168.1.1", "192.168.15.1", "192.168.100.1", "10.0.0.1")
     }
 
     Box(
@@ -309,316 +278,6 @@ fun SettingsScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
-                        }
-                    }
-                }
-            }
-
-            // Router Profile Card
-            item(key = "router_profile") {
-                SectionTitle(
-                    title = stringResource(R.string.settings_router_profile),
-                    icon = Icons.Default.Router
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                GlassCard(
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (profiles.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "Perfis salvos (${profiles.size})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (profiles.size > 1 && activeProfileId != null) {
-                                        OutlinedButton(
-                                            onClick = { onDeleteProfile(activeProfileId) },
-                                            shape = RoundedCornerShape(999.dp),
-                                            modifier = Modifier.testTag("settings_delete_profile_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = "Remover perfil atual",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Remover")
-                                        }
-                                    }
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    profiles.forEach { profile ->
-                                        val isSelected = profile.id == activeProfileId
-                                        FilterChip(
-                                            selected = isSelected,
-                                            onClick = {
-                                                if (!isSelected) onSelectProfile(profile.id)
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = "${profile.config.name} (${profile.config.host})",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    maxLines = 1
-                                                )
-                                            },
-                                            modifier = Modifier.testTag("settings_profile_chip_${profile.id}")
-                                        )
-                                    }
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        }
-
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = { Text(stringResource(R.string.settings_friendly_name)) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_name_input")
-                        )
-
-                        OutlinedTextField(
-                            value = host,
-                            onValueChange = {
-                                host = it
-                                hostError = null
-                            },
-                            label = { Text(stringResource(R.string.settings_ip_label)) },
-                            placeholder = { Text("192.168.0.1") },
-                            singleLine = true,
-                            isError = hostError != null,
-                            supportingText = hostError?.let { { Text(it) } },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                fontFamily = JetBrainsMonoFontFamily
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_host_input")
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = stringResource(R.string.settings_presets),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                presets.forEach { preset ->
-                                    FilterChip(
-                                        selected = host.trim() == preset,
-                                        onClick = {
-                                            host = preset
-                                            hostError = null
-                                        },
-                                        label = {
-                                            Text(
-                                                text = preset,
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.settings_protocol_label),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                )
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    RouterProtocol.entries.forEachIndexed { idx, proto ->
-                                        SegmentedButton(
-                                            shape = SegmentedButtonDefaults.itemShape(
-                                                index = idx,
-                                                count = RouterProtocol.entries.size
-                                            ),
-                                            onClick = { protocol = proto },
-                                            selected = protocol == proto
-                                        ) {
-                                            Text(proto.label)
-                                        }
-                                    }
-                                }
-                            }
-
-                            OutlinedTextField(
-                                value = portText,
-                                onValueChange = {
-                                    if (it.length <= 5 && it.all { ch -> ch.isDigit() }) {
-                                        portText = it
-                                        portError = null
-                                    }
-                                },
-                                label = { Text("Porta") },
-                                placeholder = { Text(protocol.defaultPort.toString()) },
-                                singleLine = true,
-                                isError = portError != null,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    fontFamily = JetBrainsMonoFontFamily
-                                ),
-                                modifier = Modifier
-                                    .width(108.dp)
-                                    .testTag("settings_port_input")
-                            )
-                        }
-                        if (portError != null) {
-                            Text(
-                                text = portError.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = "Abrir painel em modo desktop",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Útil para roteadores antigos com menu largo",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = desktopDefault,
-                                onCheckedChange = { desktopDefault = it },
-                                modifier = Modifier.testTag("settings_desktop_switch")
-                            )
-                        }
-
-                        Button(
-                            onClick = {
-                                val parsedInput = RouterDiagnosticsEngine.parseEndpointInput(host)
-                                if (parsedInput == null) {
-                                    hostError = "Informe um endereço IPv4, host ou URL válida (ex.: https://192.168.0.1)"
-                                    return@Button
-                                }
-                                val parsedPort = if (portText.isBlank()) {
-                                    parsedInput.port
-                                } else {
-                                    portText.toIntOrNull()?.takeIf { it in 1..65535 }
-                                }
-                                if (portText.isNotBlank() && parsedPort == null) {
-                                    portError = "Porta inválida (1 a 65535)"
-                                    return@Button
-                                }
-                                val finalProtocol = parsedInput.protocol ?: protocol
-                                host = parsedInput.host
-                                protocol = finalProtocol
-                                portText = parsedPort?.toString().orEmpty()
-                                onSaveConfig(
-                                    RouterConfig(
-                                        name = name.trim().ifBlank { "Technicolor MGA5331CLB" },
-                                        host = parsedInput.host,
-                                        protocol = finalProtocol,
-                                        port = parsedPort,
-                                        desktopModeDefault = desktopDefault
-                                    )
-                                )
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_save_button")
-                        ) {
-                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.settings_save))
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                val parsedInput = RouterDiagnosticsEngine.parseEndpointInput(host)
-                                if (parsedInput == null) {
-                                    hostError = "Informe um endereço IPv4, host ou URL válida (ex.: https://192.168.0.1)"
-                                    return@OutlinedButton
-                                }
-                                val parsedPort = if (portText.isBlank()) {
-                                    parsedInput.port
-                                } else {
-                                    portText.toIntOrNull()?.takeIf { it in 1..65535 }
-                                }
-                                if (portText.isNotBlank() && parsedPort == null) {
-                                    portError = "Porta inválida (1 a 65535)"
-                                    return@OutlinedButton
-                                }
-                                val finalProtocol = parsedInput.protocol ?: protocol
-                                onSaveNewProfile(
-                                    RouterConfig(
-                                        name = name.trim().ifBlank { "Roteador ${parsedInput.host}" },
-                                        host = parsedInput.host,
-                                        protocol = finalProtocol,
-                                        port = parsedPort,
-                                        desktopModeDefault = desktopDefault
-                                    )
-                                )
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_save_new_profile_button")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Salvar como novo perfil")
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                name = "Technicolor MGA5331CLB"
-                                host = RouterConfig.DEFAULT_ROUTER_IP
-                                protocol = RouterProtocol.HTTPS
-                                portText = ""
-                                desktopDefault = false
-                                hostError = null
-                                portError = null
-                                onResetDefault()
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_reset_button")
-                        ) {
-                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.settings_reset_default))
                         }
                     }
                 }

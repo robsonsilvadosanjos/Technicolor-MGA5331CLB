@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.webkit.CookieManager
 import com.example.model.RouterConfig
 import com.example.model.WifiBand
 import com.example.model.WifiGatewayAuthType
@@ -188,6 +189,223 @@ class RouterWifiApiClient {
                 )
             }
         }
+
+    data class GatewayLoginResult(
+        val success: Boolean,
+        val httpCode: Int? = null,
+        val cookieCount: Int = 0,
+        val authType: WifiGatewayAuthType = WifiGatewayAuthType.UNKNOWN,
+        val message: String,
+        val needsWebLogin: Boolean = false
+    )
+
+    fun logoutFromGateway(host: String) {
+        cookieStore.remove(host.trim())
+    }
+
+    private fun syncCookiesToWebView(config: RouterConfig) {
+        runCatching {
+            val manager = CookieManager.getInstance()
+            val cookies = cookieStore[config.host].orEmpty()
+            val baseUrl = config.baseUrl
+            for (cookie in cookies) {
+                manager.setCookie(baseUrl, cookie.toString())
+            }
+            manager.flush()
+        }
+    }
+
+    suspend fun loginToGateway(
+        config: RouterConfig,
+        username: String,
+        password: String,
+        loginPath: String = "/login"
+    ): GatewayLoginResult = withContext(Dispatchers.IO) {
+        val baseUrl = config.baseUrl
+        val httpClient = clientFor(config)
+        val trimmedUser = username.trim()
+
+        if (trimmedUser.isBlank() && password.isBlank()) {
+            return@withContext GatewayLoginResult(
+                success = false,
+                message = "Informe o usuário e a senha de administrador do roteador."
+            )
+        }
+
+        // 1. Probe root with Basic Auth header first
+        val probeReqBuilder = Request.Builder()
+            .url(baseUrl)
+            .header("User-Agent", "MeuRoteadorApp/1.0")
+            .header("Accept", "text/html,application/json,*/*")
+        if (trimmedUser.isNotBlank() || password.isNotBlank()) {
+            probeReqBuilder.header("Authorization", Credentials.basic(trimmedUser, password))
+        }
+
+        try {
+            val probeOutcome = httpClient.newCall(probeReqBuilder.build()).execute().use { resp ->
+                val wwwAuth = resp.header("WWW-Authenticate").orEmpty()
+                val body = readBodySnippet(resp, 32_768)
+                val cookiesNow = cookieStore[config.host]?.size ?: 0
+                Triple(resp.code, wwwAuth, body) to cookiesNow
+            }
+            val (code, wwwAuth, body) = probeOutcome.first
+            val lower = body.lowercase()
+            val requiresBasic = wwwAuth.contains("basic", ignoreCase = true)
+
+            if (code == 401 || code == 403) {
+                return@withContext GatewayLoginResult(
+                    success = false,
+                    httpCode = code,
+                    authType = WifiGatewayAuthType.BASIC_AUTH,
+                    message = "Usuário ou senha recusados por ${config.host} (HTTP $code)."
+                )
+            }
+
+            if (requiresBasic && code in 200..299) {
+                syncCookiesToWebView(config)
+                return@withContext GatewayLoginResult(
+                    success = true,
+                    httpCode = code,
+                    cookieCount = probeOutcome.second,
+                    authType = WifiGatewayAuthType.BASIC_AUTH,
+                    message = "Autenticado em ${config.host} via HTTP Basic Auth dentro do app."
+                )
+            }
+
+            // 2. If root looks like an HTML login form, extract action & submit credentials
+            val formLogin = lower.contains("type=\"password\"") || lower.contains("type='password'")
+            val targetPaths = buildList {
+                extractFormAction(body)?.let { add(it) }
+                if (loginPath.isNotBlank()) add(loginPath.trim())
+                add("/goform/login")
+                add("/login")
+                add("/cgi-bin/luci")
+            }.distinct()
+
+            if (!formLogin && code in 200..299) {
+                syncCookiesToWebView(config)
+                return@withContext GatewayLoginResult(
+                    success = true,
+                    httpCode = code,
+                    cookieCount = probeOutcome.second,
+                    authType = WifiGatewayAuthType.WEB_FORM,
+                    message = "Acesso confirmado em ${config.host} dentro do app (HTTP $code)."
+                )
+            }
+
+            val formBody = FormBody.Builder()
+                .add("username", trimmedUser)
+                .add("user", trimmedUser)
+                .add("luci_username", trimmedUser)
+                .add("password", password)
+                .add("pass", password)
+                .add("pwd", password)
+                .add("luci_password", password)
+                .build()
+
+            var lastCode = code
+            var sawRedirectToLogin = false
+
+            for (path in targetPaths) {
+                val targetUrl = joinUrl(baseUrl, path)
+                val postReq = Request.Builder()
+                    .url(targetUrl)
+                    .header("User-Agent", "MeuRoteadorApp/1.0")
+                    .header("Referer", "$baseUrl/")
+                    .header("Origin", baseUrl)
+                    .header("Authorization", Credentials.basic(trimmedUser, password))
+                    .post(formBody)
+                    .build()
+
+                val attempt = runCatching {
+                    httpClient.newCall(postReq).execute().use { resp ->
+                        val respBody = readBodySnippet(resp, 16_384)
+                        val respLower = respBody.lowercase()
+                        val hasSetCookie = resp.headers("Set-Cookie").isNotEmpty()
+                        val totalCookies = cookieStore[config.host]?.size ?: 0
+                        val rejected = resp.code == 401 || resp.code == 403 ||
+                            "senha incorreta" in respLower ||
+                            "invalid password" in respLower ||
+                            "wrong password" in respLower ||
+                            "login failed" in respLower ||
+                            "incorrect" in respLower ||
+                            "authentication failed" in respLower
+                        val stillLoginPage = (respLower.contains("type=\"password\"") ||
+                            respLower.contains("type='password'")) && !hasSetCookie
+                        Triple(resp.code, rejected, stillLoginPage) to (hasSetCookie || totalCookies > 0) to totalCookies
+                    }
+                }.getOrNull() ?: continue
+
+                val (statusTriple, hasCookie) = attempt.first
+                val (respCode, rejected, stillLoginPage) = statusTriple
+                val totalCookies = attempt.second
+                lastCode = respCode
+
+                if (rejected) {
+                    return@withContext GatewayLoginResult(
+                        success = false,
+                        httpCode = respCode,
+                        cookieCount = totalCookies,
+                        authType = WifiGatewayAuthType.WEB_FORM,
+                        message = "Credenciais recusadas por ${config.host} (HTTP $respCode). Confira usuário e senha.",
+                        needsWebLogin = true
+                    )
+                }
+
+                if (respCode in 200..399 && respCode != 404 && !stillLoginPage && hasCookie) {
+                    syncCookiesToWebView(config)
+                    return@withContext GatewayLoginResult(
+                        success = true,
+                        httpCode = respCode,
+                        cookieCount = totalCookies,
+                        authType = WifiGatewayAuthType.WEB_FORM,
+                        message = "Login realizado em ${config.host} dentro do app ($totalCookies cookie(s) de sessão ativo(s))."
+                    )
+                }
+
+                if (stillLoginPage) {
+                    sawRedirectToLogin = true
+                }
+            }
+
+            GatewayLoginResult(
+                success = false,
+                httpCode = lastCode,
+                cookieCount = cookieStore[config.host]?.size ?: 0,
+                authType = WifiGatewayAuthType.WEB_FORM,
+                message = if (sawRedirectToLogin) {
+                    "Este roteador exige login com JavaScript/token na página oficial. Use o botão \"Painel no app\" para autenticar sem sair do aplicativo."
+                } else {
+                    "Não foi possível concluir o login automático em ${config.host} (HTTP $lastCode). Use \"Painel no app\" para autenticar sem sair do aplicativo."
+                },
+                needsWebLogin = true
+            )
+        } catch (e: SSLException) {
+            GatewayLoginResult(
+                success = false,
+                authType = WifiGatewayAuthType.WEB_FORM,
+                message = "Erro SSL ao autenticar em ${config.host}. Use \"Painel no app\" para concluir o login sem sair do aplicativo.",
+                needsWebLogin = true
+            )
+        } catch (e: IOException) {
+            GatewayLoginResult(
+                success = false,
+                message = friendlyError(e, config.host)
+            )
+        }
+    }
+
+    private fun extractFormAction(html: String): String? {
+        val pattern = Pattern.compile(
+            """<form[^>]*action\s*=\s*["']([^"']{1,128})["']""",
+            Pattern.CASE_INSENSITIVE
+        )
+        val matcher = pattern.matcher(html)
+        if (matcher.find()) {
+            return matcher.group(1)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("#") }
+        }
+        return null
+    }
 
     suspend fun readWifiConfigFromGateway(
         config: RouterConfig,
