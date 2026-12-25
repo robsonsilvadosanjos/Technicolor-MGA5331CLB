@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.AppNotificationHelper
 import com.example.data.AppUpdateChecker
+import com.example.data.InAppUpdateManager
 import com.example.data.NetworkInspector
 import com.example.data.RouterDiagnosticsEngine
 import com.example.data.RouterPreferencesRepository
@@ -18,6 +19,8 @@ import com.example.model.AutoRefreshInterval
 import com.example.model.ConnectionTimeoutOption
 import com.example.model.DiagnosticsSubTab
 import com.example.model.GlassEffectMode
+import com.example.model.InAppUpdatePhase
+import com.example.model.InAppUpdateState
 import com.example.model.PingSample
 import com.example.model.PingStats
 import com.example.model.ProbeHistoryEntry
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.abs
 
 class RouterViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,10 +65,14 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    private val _installReadyFile = MutableSharedFlow<File>(extraBufferCapacity = 2)
+    val installReadyFile: SharedFlow<File> = _installReadyFile.asSharedFlow()
+
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var networkDebounceJob: Job? = null
     private var autoRefreshJob: Job? = null
     private var speedMonitorJob: Job? = null
+    private var inAppUpdateJob: Job? = null
     private var pingJob: Job? = null
     private var portScanJob: Job? = null
     private var lanScanJob: Job? = null
@@ -166,6 +174,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         networkInspector.unregisterNetworkCallback(networkCallback)
         autoRefreshJob?.cancel()
         speedMonitorJob?.cancel()
+        inAppUpdateJob?.cancel()
         pingJob?.cancel()
         portScanJob?.cancel()
         lanScanJob?.cancel()
@@ -733,6 +742,132 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
         }
+    }
+
+    fun startInAppUpdate(
+        apkUrl: String,
+        fileName: String? = null,
+        expectedSizeBytes: Long? = null,
+        versionLabel: String? = null
+    ) {
+        if (apkUrl.isBlank()) return
+        inAppUpdateJob?.cancel()
+        val app = getApplication<Application>()
+        _uiState.update {
+            it.copy(
+                inAppUpdateState = InAppUpdateState(
+                    phase = InAppUpdatePhase.DOWNLOADING,
+                    progress = 0f,
+                    downloadedBytes = 0L,
+                    totalBytes = expectedSizeBytes ?: -1L,
+                    fileName = fileName,
+                    versionLabel = versionLabel
+                )
+            )
+        }
+        inAppUpdateJob = viewModelScope.launch {
+            val result = InAppUpdateManager.downloadApk(
+                context = app,
+                url = apkUrl,
+                suggestedFileName = fileName,
+                expectedTotalBytes = expectedSizeBytes
+            ) { downloaded, total ->
+                val pct = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                _uiState.update { current ->
+                    if (current.inAppUpdateState.phase != InAppUpdatePhase.DOWNLOADING) current
+                    else current.copy(
+                        inAppUpdateState = current.inAppUpdateState.copy(
+                            progress = pct,
+                            downloadedBytes = downloaded,
+                            totalBytes = total
+                        )
+                    )
+                }
+            }
+
+            result.fold(
+                onSuccess = { file ->
+                    _uiState.update {
+                        it.copy(
+                            inAppUpdateState = it.inAppUpdateState.copy(
+                                phase = InAppUpdatePhase.VERIFYING,
+                                progress = 1f,
+                                filePath = file.absolutePath,
+                                fileName = file.name
+                            )
+                        )
+                    }
+                    val valid = withContext(Dispatchers.IO) {
+                        InAppUpdateManager.verifyApkForSelfUpdate(app, file)
+                    }
+                    if (!valid) {
+                        runCatching { file.delete() }
+                        _uiState.update {
+                            it.copy(
+                                inAppUpdateState = InAppUpdateState(
+                                    phase = InAppUpdatePhase.ERROR,
+                                    versionLabel = versionLabel,
+                                    errorMessage = "O arquivo baixado é inválido ou não corresponde a este aplicativo."
+                                )
+                            )
+                        }
+                        _messages.tryEmit("Falha ao verificar o APK baixado")
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                inAppUpdateState = it.inAppUpdateState.copy(
+                                    phase = InAppUpdatePhase.READY_TO_INSTALL,
+                                    progress = 1f,
+                                    filePath = file.absolutePath,
+                                    fileName = file.name,
+                                    errorMessage = null
+                                )
+                            )
+                        }
+                        _installReadyFile.tryEmit(file)
+                    }
+                },
+                onFailure = { err ->
+                    if (err is kotlinx.coroutines.CancellationException) throw err
+                    _uiState.update {
+                        it.copy(
+                            inAppUpdateState = InAppUpdateState(
+                                phase = InAppUpdatePhase.ERROR,
+                                versionLabel = versionLabel,
+                                errorMessage = err.localizedMessage ?: "Erro ao baixar a atualização."
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun cancelInAppUpdate() {
+        inAppUpdateJob?.cancel()
+        inAppUpdateJob = null
+        InAppUpdateManager.cleanTempFiles(getApplication())
+        _uiState.update {
+            it.copy(inAppUpdateState = InAppUpdateState(phase = InAppUpdatePhase.IDLE))
+        }
+        _messages.tryEmit("Download cancelado")
+    }
+
+    fun installDownloadedUpdate() {
+        val path = _uiState.value.inAppUpdateState.filePath ?: return
+        val file = File(path)
+        if (!file.exists()) {
+            _uiState.update {
+                it.copy(
+                    inAppUpdateState = InAppUpdateState(
+                        phase = InAppUpdatePhase.ERROR,
+                        errorMessage = "Arquivo não encontrado. Baixe a atualização novamente."
+                    )
+                )
+            }
+            return
+        }
+        _installReadyFile.tryEmit(file)
     }
 
     fun selectDiagTab(tab: DiagnosticsSubTab) {

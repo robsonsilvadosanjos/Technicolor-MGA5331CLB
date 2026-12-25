@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
@@ -39,6 +40,8 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -57,6 +60,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -88,6 +92,8 @@ import com.example.model.AppUpdateCheckResult
 import com.example.model.AutoRefreshInterval
 import com.example.model.ConnectionTimeoutOption
 import com.example.model.GlassEffectMode
+import com.example.model.InAppUpdatePhase
+import com.example.model.InAppUpdateState
 import com.example.model.RouterConfig
 import com.example.model.RouterProfile
 import com.example.model.RouterProtocol
@@ -147,6 +153,8 @@ fun SettingsScreen(
     notifyOutages: Boolean = true,
     updateRepoSlug: String = "",
     updateCheckResult: AppUpdateCheckResult = AppUpdateCheckResult(),
+    inAppUpdateState: InAppUpdateState = InAppUpdateState(),
+    canInstallPackages: Boolean = true,
     onSaveConfig: (RouterConfig) -> Unit,
     onSaveNewProfile: (RouterConfig) -> Unit = {},
     onSelectProfile: (String) -> Unit = {},
@@ -165,8 +173,12 @@ fun SettingsScreen(
     onSetNotifyOutages: (Boolean) -> Unit = {},
     onSendTestNotification: () -> Unit = {},
     onCheckForUpdates: (String) -> Unit = {},
+    onOpenAdmin: () -> Unit = {},
     onOpenUrlInApp: (String) -> Unit = {},
     onDownloadApkInApp: (String, String?) -> Unit = { _, _ -> },
+    onCancelInAppUpdate: () -> Unit = {},
+    onInstallDownloadedUpdate: () -> Unit = {},
+    onRequestInstallPermission: () -> Unit = {},
     onBuildReport: () -> String,
     modifier: Modifier = Modifier
 ) {
@@ -230,6 +242,78 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Admin Web Panel Card (moved inside Configurações)
+            item(key = "admin_panel") {
+                SectionTitle(
+                    title = stringResource(R.string.nav_web_admin),
+                    icon = Icons.Default.Language
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    onClick = onOpenAdmin,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_admin_card")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Painel Admin do roteador",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = config.baseUrl,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = onOpenAdmin,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("settings_open_admin_button")
+                        ) {
+                            Text("Abrir", fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Router Profile Card
             item(key = "router_profile") {
                 SectionTitle(
@@ -1229,26 +1313,183 @@ fun SettingsScreen(
                                         !apkUrl.isNullOrBlank() &&
                                         apkUrl.startsWith("https://")
                                     ) {
-                                        Button(
-                                            onClick = {
-                                                onDownloadApkInApp(apkUrl, updateCheckResult.apkFileName)
-                                            },
-                                            shape = RoundedCornerShape(999.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(48.dp)
-                                                .testTag("settings_download_apk_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Download,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                if (apkSizeLabel != null) "Baixar APK ($apkSizeLabel)"
-                                                else "Baixar APK"
-                                            )
+                                        when (inAppUpdateState.phase) {
+                                            InAppUpdatePhase.DOWNLOADING -> {
+                                                val pct = (inAppUpdateState.progress * 100).toInt().coerceIn(0, 100)
+                                                val downloadedLabel = formatApkSize(inAppUpdateState.downloadedBytes) ?: "0 KB"
+                                                val totalLabel = formatApkSize(inAppUpdateState.totalBytes)
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Text(
+                                                            text = if (inAppUpdateState.totalBytes > 0L && totalLabel != null) {
+                                                                "Baixando: $downloadedLabel / $totalLabel"
+                                                            } else {
+                                                                "Baixando: $downloadedLabel"
+                                                            },
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        if (inAppUpdateState.totalBytes > 0L) {
+                                                            Text(
+                                                                text = "$pct%",
+                                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                                    fontWeight = FontWeight.Bold
+                                                                ),
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        }
+                                                    }
+                                                    if (inAppUpdateState.totalBytes > 0L) {
+                                                        LinearProgressIndicator(
+                                                            progress = { inAppUpdateState.progress.coerceIn(0f, 1f) },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(8.dp)
+                                                                .clip(RoundedCornerShape(999.dp))
+                                                        )
+                                                    } else {
+                                                        LinearProgressIndicator(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(8.dp)
+                                                                .clip(RoundedCornerShape(999.dp))
+                                                        )
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = onCancelInAppUpdate,
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(48.dp)
+                                                            .testTag("settings_cancel_update_button")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Close,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text("Cancelar download")
+                                                    }
+                                                }
+                                            }
+                                            InAppUpdatePhase.VERIFYING -> {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 8.dp)
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(20.dp),
+                                                        strokeWidth = 2.dp
+                                                    )
+                                                    Text(
+                                                        text = "Verificando integridade do APK…",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            InAppUpdatePhase.READY_TO_INSTALL -> {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    if (!canInstallPackages) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
+                                                            border = BorderStroke(
+                                                                1.dp,
+                                                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
+                                                            ),
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            Text(
+                                                                text = "Permita \"Instalar apps desconhecidos\" para concluir a atualização dentro do app.",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                modifier = Modifier.padding(10.dp)
+                                                            )
+                                                        }
+                                                        Button(
+                                                            onClick = onRequestInstallPermission,
+                                                            shape = RoundedCornerShape(999.dp),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(48.dp)
+                                                                .testTag("settings_allow_install_button")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Settings,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(8.dp))
+                                                            Text("Permitir instalação")
+                                                        }
+                                                    } else {
+                                                        Button(
+                                                            onClick = onInstallDownloadedUpdate,
+                                                            shape = RoundedCornerShape(999.dp),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(48.dp)
+                                                                .testTag("settings_install_update_button")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.InstallMobile,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(8.dp))
+                                                            Text("Instalar atualização agora")
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            InAppUpdatePhase.ERROR,
+                                            InAppUpdatePhase.IDLE -> {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    if (inAppUpdateState.phase == InAppUpdatePhase.ERROR &&
+                                                        !inAppUpdateState.errorMessage.isNullOrBlank()
+                                                    ) {
+                                                        Text(
+                                                            text = inAppUpdateState.errorMessage,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.error
+                                                        )
+                                                    }
+                                                    Button(
+                                                        onClick = {
+                                                            onDownloadApkInApp(apkUrl, updateCheckResult.apkFileName)
+                                                        },
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(48.dp)
+                                                            .testTag("settings_download_apk_button")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Download,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text(
+                                                            when {
+                                                                inAppUpdateState.phase == InAppUpdatePhase.ERROR -> "Tentar atualizar novamente"
+                                                                apkSizeLabel != null -> "Atualizar no app ($apkSizeLabel)"
+                                                                else -> "Atualizar no app"
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
 

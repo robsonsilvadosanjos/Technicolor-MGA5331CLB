@@ -84,6 +84,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.AppNotificationHelper
 import com.example.data.InAppDownloader
+import com.example.data.InAppUpdateManager
 import com.example.model.AppTab
 import com.example.model.ProbeStatus
 import com.example.model.ThemeMode
@@ -123,13 +124,6 @@ private val navDestinations = listOf(
         selectedIcon = Icons.Filled.Wifi,
         unselectedIcon = Icons.Outlined.Wifi,
         testTag = "nav_wifi"
-    ),
-    NavDestination(
-        tab = AppTab.WEB_ADMIN,
-        labelRes = R.string.nav_web_admin,
-        selectedIcon = Icons.Filled.Language,
-        unselectedIcon = Icons.Outlined.Language,
-        testTag = "nav_web_admin"
     ),
     NavDestination(
         tab = AppTab.DIAGNOSTICS,
@@ -242,6 +236,9 @@ fun MeuRoteadorApp(
     var hasNotificationPermission by remember {
         mutableStateOf(AppNotificationHelper.hasNotificationPermission(context))
     }
+    var canInstallPackages by remember {
+        mutableStateOf(InAppUpdateManager.canInstallPackages(context))
+    }
     var askedNotificationPermissionOnce by rememberSaveable { mutableStateOf(false) }
 
     val openNotificationSettings: () -> Unit = {
@@ -332,6 +329,7 @@ fun MeuRoteadorApp(
                         }
                     }
                     hasNotificationPermission = AppNotificationHelper.hasNotificationPermission(context)
+                    canInstallPackages = InAppUpdateManager.canInstallPackages(context)
                 }
                 else -> Unit
             }
@@ -348,15 +346,56 @@ fun MeuRoteadorApp(
 
     LaunchedEffect(incomingUrl) {
         val target = incomingUrl ?: return@LaunchedEffect
-        viewModel.requestOpenCustomWebUrl(target)
-        hasVisitedWebAdmin = true
-        currentTab = AppTab.WEB_ADMIN
+        val updateUrl = uiState.updateCheckResult.apkDownloadUrl
+        if (target.substringBefore('?').endsWith(".apk", ignoreCase = true) ||
+            (updateUrl != null && target == updateUrl)
+        ) {
+            currentTab = AppTab.SETTINGS
+            viewModel.startInAppUpdate(
+                apkUrl = target,
+                fileName = uiState.updateCheckResult.apkFileName,
+                expectedSizeBytes = uiState.updateCheckResult.apkSizeBytes,
+                versionLabel = uiState.updateCheckResult.latestVersion
+            )
+        } else {
+            viewModel.requestOpenCustomWebUrl(target)
+            hasVisitedWebAdmin = true
+            currentTab = AppTab.WEB_ADMIN
+        }
         onIncomingUrlConsumed()
     }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val openInstallPermissionSettings: () -> Unit = {
+        runCatching {
+            context.startActivity(InAppUpdateManager.buildUnknownSourcesSettingsIntent(context))
+        }.onFailure {
+            scope.launch {
+                snackbarHostState.showSnackbar("Abra as configurações do app e permita instalar apps desconhecidos.")
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.installReadyFile.collect { apkFile ->
+            val allowed = InAppUpdateManager.canInstallPackages(context)
+            canInstallPackages = allowed
+            if (!allowed) {
+                snackbarHostState.showSnackbar(
+                    "Permita \"Instalar apps desconhecidos\" para concluir a atualização dentro do app."
+                )
+            } else {
+                runCatching {
+                    context.startActivity(InAppUpdateManager.buildInstallIntent(context, apkFile))
+                }.onFailure {
+                    snackbarHostState.showSnackbar("Não foi possível abrir o instalador do Android.")
+                }
+            }
         }
     }
 
@@ -373,12 +412,14 @@ fun MeuRoteadorApp(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavRail = maxWidth >= 600.dp
             val glassNavItems = navDestinations.map { dest ->
+                val isSelected = currentTab == dest.tab ||
+                    (dest.tab == AppTab.SETTINGS && currentTab == AppTab.WEB_ADMIN)
                 GlassNavItem(
                     label = stringResource(dest.labelRes),
                     selectedIcon = dest.selectedIcon,
                     unselectedIcon = dest.unselectedIcon,
                     testTag = dest.testTag,
-                    selected = currentTab == dest.tab,
+                    selected = isSelected,
                     onClick = { currentTab = dest.tab }
                 )
             }
@@ -510,7 +551,8 @@ fun MeuRoteadorApp(
                                     onUpdateIp = viewModel::updateGatewayIp,
                                     onCopyFeedback = showFeedback,
                                     onPermissionUpdated = viewModel::refreshNetworkOnly,
-                                    onClearHistory = viewModel::clearProbeHistory
+                                    onClearHistory = viewModel::clearProbeHistory,
+                                    onOpenUpdatesTab = { currentTab = AppTab.SETTINGS }
                                 )
                                 AppTab.WIFI -> WifiConfigScreen(
                                     uiState = uiState,
@@ -569,6 +611,8 @@ fun MeuRoteadorApp(
                                     notifyOutages = uiState.notifyOutages,
                                     updateRepoSlug = uiState.updateRepoSlug,
                                     updateCheckResult = uiState.updateCheckResult,
+                                    inAppUpdateState = uiState.inAppUpdateState,
+                                    canInstallPackages = canInstallPackages,
                                     onSaveConfig = viewModel::saveRouterConfig,
                                     onSaveNewProfile = viewModel::saveAsNewProfile,
                                     onSelectProfile = viewModel::selectRouterProfile,
@@ -587,28 +631,26 @@ fun MeuRoteadorApp(
                                     onSetNotifyOutages = viewModel::setNotifyOutages,
                                     onSendTestNotification = { viewModel.sendTestNotification() },
                                     onCheckForUpdates = { repo -> viewModel.checkForAppUpdates(repo) },
+                                    onOpenAdmin = {
+                                        hasVisitedWebAdmin = true
+                                        currentTab = AppTab.WEB_ADMIN
+                                    },
                                     onOpenUrlInApp = { url ->
                                         viewModel.requestOpenCustomWebUrl(url)
                                         hasVisitedWebAdmin = true
                                         currentTab = AppTab.WEB_ADMIN
                                     },
                                     onDownloadApkInApp = { url, fileName ->
-                                        val ok = InAppDownloader.enqueueDownload(
-                                            context = context,
-                                            url = url,
-                                            suggestedFileName = fileName,
-                                            title = fileName ?: "Meu Roteador APK",
-                                            description = "Baixando atualização pelo Meu Roteador"
+                                        viewModel.startInAppUpdate(
+                                            apkUrl = url,
+                                            fileName = fileName,
+                                            expectedSizeBytes = uiState.updateCheckResult.apkSizeBytes,
+                                            versionLabel = uiState.updateCheckResult.latestVersion
                                         )
-                                        if (ok) {
-                                            showFeedback("Download do APK iniciado em Downloads")
-                                        } else {
-                                            viewModel.requestOpenCustomWebUrl(url)
-                                            hasVisitedWebAdmin = true
-                                            currentTab = AppTab.WEB_ADMIN
-                                            showFeedback("Abrindo download dentro do aplicativo…")
-                                        }
                                     },
+                                    onCancelInAppUpdate = viewModel::cancelInAppUpdate,
+                                    onInstallDownloadedUpdate = viewModel::installDownloadedUpdate,
+                                    onRequestInstallPermission = openInstallPermissionSettings,
                                     onBuildReport = viewModel::buildShareReport
                                 )
                                 AppTab.WEB_ADMIN -> Unit

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -77,9 +78,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.ConnectionKind
+import com.example.model.InAppUpdatePhase
 import com.example.model.NetworkDetailFormatters
 import com.example.model.ProbeStatus
 import com.example.model.RouterUiState
+import com.example.model.UpdateCheckStatus
 import com.example.ui.components.GlassCard
 import com.example.ui.components.KeyValueRow
 import com.example.ui.components.MetricCard
@@ -105,6 +108,7 @@ fun DashboardScreen(
     onCopyFeedback: (String) -> Unit,
     onPermissionUpdated: () -> Unit,
     onClearHistory: () -> Unit = {},
+    onOpenUpdatesTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
@@ -150,6 +154,68 @@ fun DashboardScreen(
                     onRefresh = onRefresh,
                     onOpenWebAdmin = onOpenWebAdmin
                 )
+            }
+
+            // In-app update available banner
+            if (uiState.updateCheckResult.status == UpdateCheckStatus.UPDATE_AVAILABLE ||
+                uiState.inAppUpdateState.phase == InAppUpdatePhase.DOWNLOADING ||
+                uiState.inAppUpdateState.phase == InAppUpdatePhase.READY_TO_INSTALL
+            ) {
+                item(key = "update_banner") {
+                    val phase = uiState.inAppUpdateState.phase
+                    val bannerAccent = if (phase == InAppUpdatePhase.READY_TO_INSTALL) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                    GlassCard(
+                        shape = RoundedCornerShape(20.dp),
+                        accentColor = bannerAccent,
+                        onClick = onOpenUpdatesTab,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_update_banner")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = null,
+                                tint = bannerAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (phase) {
+                                        InAppUpdatePhase.DOWNLOADING ->
+                                            "Baixando atualização (${(uiState.inAppUpdateState.progress * 100).toInt()}%)"
+                                        InAppUpdatePhase.READY_TO_INSTALL ->
+                                            "Atualização pronta para instalar"
+                                        else ->
+                                            "Nova versão ${uiState.updateCheckResult.latestVersion.orEmpty()}"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Toque para atualizar dentro do próprio app.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = if (phase == InAppUpdatePhase.READY_TO_INSTALL) "Instalar" else "Ver",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = bannerAccent
+                            )
+                        }
+                    }
+                }
             }
 
             // Local Network Permission banner (Android 17 / API 37+)

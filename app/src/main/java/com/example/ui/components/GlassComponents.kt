@@ -349,7 +349,7 @@ fun GlassNavDock(
                         label = "dock_content_color"
                     )
                     val pillHorizontalPadding by animateDpAsState(
-                        targetValue = if (item.selected) 10.dp else 4.dp,
+                        targetValue = if (item.selected) 6.dp else 4.dp,
                         animationSpec = spring(stiffness = Spring.StiffnessMedium),
                         label = "dock_pill_pad"
                     )
@@ -429,7 +429,7 @@ fun GlassNavRail(
             shape = railShape,
             elevation = 10.dp,
             modifier = Modifier
-                .width(84.dp)
+                .width(98.dp)
                 .fillMaxHeight()
                 .background(
                     color = if (isDark) Color(0x88061020) else Color(0xBBF5FAFF),

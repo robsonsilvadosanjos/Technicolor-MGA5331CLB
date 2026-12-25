@@ -6,7 +6,7 @@
     <string name="nav_wifi">Wi-Fi</string>
     <string name="nav_web_admin">Admin</string>
     <string name="nav_tools">Testes</string>
-    <string name="nav_settings">Ajustes</string>
+    <string name="nav_settings">Configurações</string>
 
     <!-- Wi-Fi Config -->
     <string name="wifi_config_title">Configurações de Wi-Fi</string>

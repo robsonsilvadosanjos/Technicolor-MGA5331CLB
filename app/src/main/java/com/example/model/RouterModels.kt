@@ -380,6 +380,25 @@ data class AppUpdateCheckResult(
     val checkedAtMillis: Long = 0L
 )
 
+enum class InAppUpdatePhase {
+    IDLE,
+    DOWNLOADING,
+    VERIFYING,
+    READY_TO_INSTALL,
+    ERROR
+}
+
+data class InAppUpdateState(
+    val phase: InAppUpdatePhase = InAppUpdatePhase.IDLE,
+    val progress: Float = 0f,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val fileName: String? = null,
+    val filePath: String? = null,
+    val versionLabel: String? = null,
+    val errorMessage: String? = null
+)
+
 data class RouterUiState(
     val config: RouterConfig = RouterConfig(),
     val routerProfiles: List<RouterProfile> = emptyList(),
@@ -401,6 +420,7 @@ data class RouterUiState(
     // App Updates
     val updateRepoSlug: String = "robsonsilvadosanjos/Technicolor-MGA5331CLB",
     val updateCheckResult: AppUpdateCheckResult = AppUpdateCheckResult(),
+    val inAppUpdateState: InAppUpdateState = InAppUpdateState(),
     // Wi-Fi settings
     val wifiConfigState: WifiConfigUiState = WifiConfigUiState(),
     // Diagnostics
