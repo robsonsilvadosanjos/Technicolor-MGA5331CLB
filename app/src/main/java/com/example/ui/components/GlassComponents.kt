@@ -1,10 +1,17 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,18 +49,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.GlassEffectMode
+import com.example.model.ProbeStatus
 import com.example.ui.theme.AuroraBlue
 import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.AuroraIndigo
@@ -721,6 +738,191 @@ fun GlassPillBadge(
                 color = color,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Top-bar brand graphic showing a tower router sending a live wireless link to a smartphone.
+ */
+@Composable
+fun RouterToPhoneLinkBadge(
+    status: ProbeStatus,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalIsDarkTheme.current
+    val isLightGlass = LocalGlassEffectMode.current == GlassEffectMode.LIGHT
+    val linkColor = when (status) {
+        ProbeStatus.ONLINE -> MaterialTheme.colorScheme.secondary
+        ProbeStatus.CHECKING -> MaterialTheme.colorScheme.primary
+        ProbeStatus.UNREACHABLE -> MaterialTheme.colorScheme.error
+        ProbeStatus.NO_NETWORK -> MaterialTheme.colorScheme.tertiary
+        ProbeStatus.IDLE -> MaterialTheme.colorScheme.primary
+    }
+    val deviceInk = if (isDark) Color(0xFFEAF3FF) else Color(0xFF0F2744)
+    val deviceFill = if (isDark) Color(0x30A5D8FF) else Color(0x220EA5E9)
+    val waveColor = if (status == ProbeStatus.UNREACHABLE) linkColor else AuroraCyan
+
+    val pulseProgress = if (!isLightGlass && (status == ProbeStatus.ONLINE || status == ProbeStatus.CHECKING)) {
+        val transition = rememberInfiniteTransition(label = "router_phone_link")
+        val progress by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = if (status == ProbeStatus.CHECKING) 950 else 1600,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "signal_travel"
+        )
+        progress
+    } else {
+        0.55f
+    }
+
+    val towerPath = remember { Path() }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f) }
+
+    GlassCard(
+        shape = RoundedCornerShape(999.dp),
+        accentColor = linkColor,
+        modifier = modifier
+            .semantics { contentDescription = "Roteador torre conectado ao celular" }
+            .testTag("topbar_router_phone_link")
+    ) {
+        Canvas(
+            modifier = Modifier
+                .padding(horizontal = 14.dp, vertical = 7.dp)
+                .size(width = 92.dp, height = 26.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+
+            // 1. Tower router silhouette on the left (sleek vertical chassis + glowing LED)
+            towerPath.reset()
+            towerPath.moveTo(w * 0.04f, h * 0.24f)
+            towerPath.lineTo(w * 0.17f, h * 0.06f)
+            towerPath.lineTo(w * 0.22f, h * 0.14f)
+            towerPath.lineTo(w * 0.20f, h * 0.94f)
+            towerPath.lineTo(w * 0.03f, h * 0.88f)
+            towerPath.close()
+
+            drawPath(path = towerPath, color = deviceFill)
+            drawPath(
+                path = towerPath,
+                color = deviceInk,
+                style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
+            )
+            // Inner sculptural fin line on tower router
+            drawLine(
+                color = deviceInk.copy(alpha = 0.65f),
+                start = Offset(w * 0.135f, h * 0.13f),
+                end = Offset(w * 0.125f, h * 0.90f),
+                strokeWidth = 1.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            // Glowing power/status LED at tower base
+            drawLine(
+                color = linkColor,
+                start = Offset(w * 0.065f, h * 0.76f),
+                end = Offset(w * 0.105f, h * 0.77f),
+                strokeWidth = 1.9.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            // 2. Wireless call/link bridge in the center (tower -> phone)
+            val linkStartX = w * 0.27f
+            val linkEndX = w * 0.71f
+            val centerY = h * 0.52f
+
+            drawLine(
+                color = linkColor.copy(alpha = 0.40f),
+                start = Offset(linkStartX, centerY),
+                end = Offset(linkEndX, centerY),
+                strokeWidth = 1.5.dp.toPx(),
+                cap = StrokeCap.Round,
+                pathEffect = dashEffect
+            )
+
+            // Concentric radio wave arcs emanating from the tower
+            val arcBaseX = w * 0.21f
+            listOf(0.11f, 0.18f, 0.25f).forEachIndexed { idx, radiusFactor ->
+                val radiusPx = w * radiusFactor
+                val activeWaveAlpha = if (status == ProbeStatus.UNREACHABLE) {
+                    0.28f
+                } else {
+                    0.85f - idx * 0.20f
+                }
+                drawArc(
+                    color = waveColor.copy(alpha = activeWaveAlpha),
+                    startAngle = -36f,
+                    sweepAngle = 72f,
+                    useCenter = false,
+                    topLeft = Offset(arcBaseX - radiusPx * 0.15f, centerY - radiusPx),
+                    size = Size(radiusPx * 2f, radiusPx * 2f),
+                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            // Traveling signal packet dot along the connection bridge
+            if (status != ProbeStatus.UNREACHABLE) {
+                val packetX = linkStartX + (linkEndX - linkStartX) * pulseProgress
+                drawCircle(
+                    color = linkColor.copy(alpha = 0.30f),
+                    radius = 4.6.dp.toPx(),
+                    center = Offset(packetX, centerY)
+                )
+                drawCircle(
+                    color = linkColor,
+                    radius = 2.3.dp.toPx(),
+                    center = Offset(packetX, centerY)
+                )
+            }
+
+            // 3. Smartphone silhouette on the right
+            val phoneLeft = w * 0.75f
+            val phoneTop = h * 0.10f
+            val phoneWidth = w * 0.21f
+            val phoneHeight = h * 0.82f
+            val corner = CornerRadius(3.8.dp.toPx(), 3.8.dp.toPx())
+
+            drawRoundRect(
+                color = deviceFill,
+                topLeft = Offset(phoneLeft, phoneTop),
+                size = Size(phoneWidth, phoneHeight),
+                cornerRadius = corner
+            )
+            drawRoundRect(
+                color = deviceInk,
+                topLeft = Offset(phoneLeft, phoneTop),
+                size = Size(phoneWidth, phoneHeight),
+                cornerRadius = corner,
+                style = Stroke(width = 1.6.dp.toPx())
+            )
+            // Earpiece pill at top of phone
+            drawLine(
+                color = deviceInk.copy(alpha = 0.7f),
+                start = Offset(phoneLeft + phoneWidth * 0.34f, phoneTop + phoneHeight * 0.17f),
+                end = Offset(phoneLeft + phoneWidth * 0.66f, phoneTop + phoneHeight * 0.17f),
+                strokeWidth = 1.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            // Active reception indicator dot on phone screen
+            drawCircle(
+                color = linkColor,
+                radius = 1.9.dp.toPx(),
+                center = Offset(phoneLeft + phoneWidth * 0.50f, phoneTop + phoneHeight * 0.54f)
+            )
+            // Home bar at bottom of phone
+            drawLine(
+                color = deviceInk.copy(alpha = 0.65f),
+                start = Offset(phoneLeft + phoneWidth * 0.30f, phoneTop + phoneHeight * 0.84f),
+                end = Offset(phoneLeft + phoneWidth * 0.70f, phoneTop + phoneHeight * 0.84f),
+                strokeWidth = 1.2.dp.toPx(),
+                cap = StrokeCap.Round
             )
         }
     }

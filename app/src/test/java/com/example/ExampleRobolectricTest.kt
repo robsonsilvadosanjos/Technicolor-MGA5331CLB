@@ -49,6 +49,7 @@ class ExampleRobolectricTest {
     @Test
     fun `main activity launches and navigates across all tabs`() {
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("topbar_router_phone_link").assertExists()
         composeTestRule.onNodeWithTag("nav_wifi").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("wifi_login_web_fallback_button").performClick()

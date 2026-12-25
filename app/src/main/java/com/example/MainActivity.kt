@@ -92,6 +92,7 @@ import com.example.ui.components.GlassNavDock
 import com.example.ui.components.GlassNavItem
 import com.example.ui.components.GlassNavRail
 import com.example.ui.components.LiquidGlassBackground
+import com.example.ui.components.RouterToPhoneLinkBadge
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.SettingsScreen
@@ -465,17 +466,20 @@ fun MeuRoteadorApp(
                                     titleContentColor = MaterialTheme.colorScheme.onBackground
                                 ),
                                 title = {
-                                    Text(
-                                        text = when (currentTab) {
-                                            AppTab.DASHBOARD -> stringResource(R.string.app_name)
-                                            AppTab.WIFI -> stringResource(R.string.wifi_config_title)
-                                            AppTab.DIAGNOSTICS -> stringResource(R.string.nav_tools)
-                                            AppTab.SETTINGS -> stringResource(R.string.nav_settings)
-                                            AppTab.WEB_ADMIN -> stringResource(R.string.nav_web_admin)
-                                        },
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    if (currentTab == AppTab.DASHBOARD) {
+                                        RouterToPhoneLinkBadge(status = uiState.probeResult.status)
+                                    } else {
+                                        Text(
+                                            text = when (currentTab) {
+                                                AppTab.WIFI -> stringResource(R.string.wifi_config_title)
+                                                AppTab.DIAGNOSTICS -> stringResource(R.string.nav_tools)
+                                                AppTab.SETTINGS -> stringResource(R.string.nav_settings)
+                                                else -> ""
+                                            },
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 },
                                 actions = {
                                     val dotColor = when (uiState.probeResult.status) {
