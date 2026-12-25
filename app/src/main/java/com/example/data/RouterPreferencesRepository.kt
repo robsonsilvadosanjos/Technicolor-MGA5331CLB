@@ -1,6 +1,9 @@
 package com.example.data
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -24,6 +27,12 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 private val Context.routerDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "router_settings"
@@ -42,7 +51,12 @@ data class StoredPreferences(
     val notifyOutages: Boolean = true,
     val probeHistory: List<ProbeHistoryEntry> = emptyList(),
     val updateRepoSlug: String = "",
-    val lastUpdateCheckMillis: Long = 0L
+    val lastUpdateCheckMillis: Long = 0L,
+    val gatewayUsername: String = "admin",
+    val gatewayPassword: String = "",
+    val gatewayLoginPath: String = "/login",
+    val gatewayReadPath: String = "/goform/getWifi",
+    val rememberGatewayCredentials: Boolean = true
 )
 
 class RouterPreferencesRepository(private val context: Context) {
@@ -65,6 +79,11 @@ class RouterPreferencesRepository(private val context: Context) {
         val PROBE_HISTORY_JSON = stringPreferencesKey("probe_history_json")
         val UPDATE_REPO_SLUG = stringPreferencesKey("update_repo_slug")
         val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis")
+        val GATEWAY_USERNAME = stringPreferencesKey("gateway_username")
+        val GATEWAY_PASSWORD_ENC = stringPreferencesKey("gateway_password_enc")
+        val GATEWAY_LOGIN_PATH = stringPreferencesKey("gateway_login_path")
+        val GATEWAY_READ_PATH = stringPreferencesKey("gateway_read_path")
+        val REMEMBER_GATEWAY_CREDENTIALS = booleanPreferencesKey("remember_gateway_credentials")
     }
 
     val preferencesFlow: Flow<StoredPreferences> = context.routerDataStore.data
@@ -107,6 +126,18 @@ class RouterPreferencesRepository(private val context: Context) {
                 parsedProfiles.any { it.id == id }
             } ?: parsedProfiles.first().id
 
+            val rememberCreds = prefs[Keys.REMEMBER_GATEWAY_CREDENTIALS] ?: true
+            val storedUsername = if (rememberCreds) {
+                prefs[Keys.GATEWAY_USERNAME] ?: "admin"
+            } else {
+                "admin"
+            }
+            val storedPassword = if (rememberCreds) {
+                decryptSecret(prefs[Keys.GATEWAY_PASSWORD_ENC])
+            } else {
+                ""
+            }
+
             StoredPreferences(
                 config = currentConfig,
                 profiles = parsedProfiles,
@@ -121,7 +152,12 @@ class RouterPreferencesRepository(private val context: Context) {
                 probeHistory = parseProbeHistory(prefs[Keys.PROBE_HISTORY_JSON]),
                 updateRepoSlug = prefs[Keys.UPDATE_REPO_SLUG]?.takeIf { it.isNotBlank() }
                     ?: AppUpdateChecker.DEFAULT_UPDATE_REPO,
-                lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L
+                lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L,
+                gatewayUsername = storedUsername,
+                gatewayPassword = storedPassword,
+                gatewayLoginPath = prefs[Keys.GATEWAY_LOGIN_PATH]?.takeIf { it.isNotBlank() } ?: "/login",
+                gatewayReadPath = prefs[Keys.GATEWAY_READ_PATH]?.takeIf { it.isNotBlank() } ?: "/goform/getWifi",
+                rememberGatewayCredentials = rememberCreds
             )
         }
 
@@ -259,6 +295,39 @@ class RouterPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun saveGatewayCredentials(
+        username: String,
+        password: String,
+        loginPath: String,
+        readPath: String,
+        remember: Boolean
+    ) {
+        context.routerDataStore.edit { prefs ->
+            prefs[Keys.REMEMBER_GATEWAY_CREDENTIALS] = remember
+            prefs[Keys.GATEWAY_LOGIN_PATH] = loginPath.trim().ifBlank { "/login" }
+            prefs[Keys.GATEWAY_READ_PATH] = readPath.trim().ifBlank { "/goform/getWifi" }
+            if (remember) {
+                prefs[Keys.GATEWAY_USERNAME] = username
+                if (password.isNotEmpty()) {
+                    prefs[Keys.GATEWAY_PASSWORD_ENC] = encryptSecret(password)
+                } else {
+                    prefs.remove(Keys.GATEWAY_PASSWORD_ENC)
+                }
+            } else {
+                prefs.remove(Keys.GATEWAY_USERNAME)
+                prefs.remove(Keys.GATEWAY_PASSWORD_ENC)
+            }
+        }
+    }
+
+    suspend fun clearGatewayCredentials() {
+        context.routerDataStore.edit { prefs ->
+            prefs[Keys.REMEMBER_GATEWAY_CREDENTIALS] = false
+            prefs.remove(Keys.GATEWAY_USERNAME)
+            prefs.remove(Keys.GATEWAY_PASSWORD_ENC)
+        }
+    }
+
     suspend fun resetRouterToDefault() {
         saveRouterConfig(RouterConfig())
     }
@@ -295,6 +364,72 @@ class RouterPreferencesRepository(private val context: Context) {
         const val DEFAULT_PROFILE_ID = "default_router"
         private const val MAX_PROFILES = 8
         const val MAX_HISTORY_ENTRIES = 30
+        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+        private const val KEY_ALIAS = "meu_roteador_gateway_creds_v1"
+        private const val ENC_PREFIX = "enc_v1:"
+        private const val FALLBACK_PREFIX = "b64_v1:"
+
+        private fun getOrCreateAesKey(): SecretKey? {
+            return runCatching {
+                val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+                val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+                if (existing != null) return existing
+
+                val spec = KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+
+                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+                generator.init(spec)
+                generator.generateKey()
+            }.getOrNull()
+        }
+
+        private fun encryptSecret(plain: String): String {
+            if (plain.isEmpty()) return ""
+            val plainBytes = plain.toByteArray(StandardCharsets.UTF_8)
+            val key = getOrCreateAesKey()
+            if (key != null) {
+                val encrypted = runCatching {
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(Cipher.ENCRYPT_MODE, key)
+                    val ivB64 = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+                    val ctB64 = Base64.encodeToString(cipher.doFinal(plainBytes), Base64.NO_WRAP)
+                    "$ENC_PREFIX$ivB64:$ctB64"
+                }.getOrNull()
+                if (encrypted != null) return encrypted
+            }
+            return FALLBACK_PREFIX + Base64.encodeToString(plainBytes, Base64.NO_WRAP)
+        }
+
+        private fun decryptSecret(stored: String?): String {
+            if (stored.isNullOrBlank()) return ""
+            if (stored.startsWith(ENC_PREFIX)) {
+                val payload = stored.removePrefix(ENC_PREFIX)
+                val parts = payload.split(':', limit = 2)
+                if (parts.size != 2) return ""
+                val key = getOrCreateAesKey() ?: return ""
+                return runCatching {
+                    val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+                    val cipherText = Base64.decode(parts[1], Base64.NO_WRAP)
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+                    String(cipher.doFinal(cipherText), StandardCharsets.UTF_8)
+                }.getOrDefault("")
+            }
+            if (stored.startsWith(FALLBACK_PREFIX)) {
+                return runCatching {
+                    val decoded = Base64.decode(stored.removePrefix(FALLBACK_PREFIX), Base64.NO_WRAP)
+                    String(decoded, StandardCharsets.UTF_8)
+                }.getOrDefault("")
+            }
+            return ""
+        }
 
         private fun encodeProfiles(profiles: List<RouterProfile>): String {
             val array = JSONArray()

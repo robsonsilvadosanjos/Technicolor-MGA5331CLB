@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -87,6 +88,7 @@ fun WifiConfigScreen(
     uiState: RouterUiState,
     onUpdateAdminUsername: (String) -> Unit,
     onUpdateAdminPassword: (String) -> Unit,
+    onToggleRememberCredentials: (Boolean) -> Unit = {},
     onUpdateLoginEndpoint: (String) -> Unit = {},
     onUpdateReadEndpoint: (String) -> Unit = {},
     onDetectGateway: () -> Unit,
@@ -477,6 +479,48 @@ fun WifiConfigScreen(
                                 .testTag("wifi_admin_password_input")
                         )
 
+                        // Save credentials toggle (persisted across app close & APK updates)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp)
+                                ) {
+                                    Text(
+                                        text = "Lembrar login e senha",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (wifiState.rememberCredentials) {
+                                            "Salvo neste aparelho ao fechar ou atualizar o app."
+                                        } else {
+                                            "Apagado ao sair do aplicativo."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = wifiState.rememberCredentials,
+                                    onCheckedChange = onToggleRememberCredentials,
+                                    modifier = Modifier.testTag("wifi_remember_credentials_switch")
+                                )
+                            }
+                        }
+
                         // Expandable advanced endpoint customization
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -567,7 +611,11 @@ fun WifiConfigScreen(
                                     .size(16.dp)
                             )
                             Text(
-                                text = "As credenciais ficam apenas em memória durante a sessão e são enviadas diretamente para ${config.baseUrl}.",
+                                text = if (wifiState.rememberCredentials) {
+                                    "Login e senha são salvos criptografados neste aparelho e enviados diretamente para ${config.baseUrl}."
+                                } else {
+                                    "As credenciais ficam apenas em memória durante a sessão e são enviadas diretamente para ${config.baseUrl}."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

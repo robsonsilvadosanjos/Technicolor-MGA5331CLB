@@ -114,6 +114,8 @@ fun WebAdminScreen(
     onToggleProtocol: () -> Unit,
     onUpdateIp: (String) -> Unit,
     onNotify: (String) -> Unit,
+    savedUsername: String = "",
+    savedPassword: String = "",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -790,8 +792,8 @@ fun WebAdminScreen(
 
     // HTTP Basic Auth Dialog
     pendingAuth?.let { auth ->
-        var user by remember { mutableStateOf("") }
-        var password by remember { mutableStateOf("") }
+        var user by remember(auth) { mutableStateOf(savedUsername) }
+        var password by remember(auth) { mutableStateOf(savedPassword) }
         AlertDialog(
             onDismissRequest = {
                 auth.handler.cancel()

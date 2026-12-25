@@ -548,6 +548,8 @@ fun MeuRoteadorApp(
                             onToggleProtocol = viewModel::toggleProtocol,
                             onUpdateIp = viewModel::updateGatewayIp,
                             onNotify = showFeedback,
+                            savedUsername = uiState.wifiConfigState.adminUsername,
+                            savedPassword = uiState.wifiConfigState.adminPassword,
                             modifier = if (webActive) {
                                 Modifier.fillMaxSize()
                             } else {
@@ -583,6 +585,7 @@ fun MeuRoteadorApp(
                                     uiState = uiState,
                                     onUpdateAdminUsername = viewModel::updateWifiAdminUsername,
                                     onUpdateAdminPassword = viewModel::updateWifiAdminPassword,
+                                    onToggleRememberCredentials = viewModel::setRememberGatewayCredentials,
                                     onUpdateLoginEndpoint = viewModel::updateWifiLoginEndpoint,
                                     onUpdateReadEndpoint = viewModel::updateWifiReadEndpoint,
                                     onDetectGateway = viewModel::detectWifiGateway,

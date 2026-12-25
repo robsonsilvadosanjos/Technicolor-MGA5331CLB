@@ -344,6 +344,7 @@ data class WifiConfigUiState(
     val authStatusSuccess: Boolean? = null,
     val adminUsername: String = "admin",
     val adminPassword: String = "",
+    val rememberCredentials: Boolean = true,
     val loginEndpointPath: String = "/login",
     val selectedBand: WifiBand = WifiBand.BAND_2_4GHZ,
     val ssid: String = "",

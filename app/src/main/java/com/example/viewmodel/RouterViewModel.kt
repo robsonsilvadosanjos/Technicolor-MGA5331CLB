@@ -37,6 +37,7 @@ import com.example.model.WifiSecurityMode
 import com.example.model.WifiUpdatePayload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,7 +78,9 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     private var portScanJob: Job? = null
     private var lanScanJob: Job? = null
     private var dnsJob: Job? = null
+    private var credentialSaveJob: Job? = null
     private var initialProbeDone = false
+    private var credentialsRestored = false
     private var autoUpdateCheckedOnce = false
     private var isAppInForeground = true
     private var lastSettledStatus: ProbeStatus? = null
@@ -94,9 +97,23 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
 
                     val previousInterval = _uiState.value.autoRefreshInterval
 
+                    val restoreCredsNow = !credentialsRestored
+                    credentialsRestored = true
+
                     _uiState.update { current ->
                         val shouldUpdatePingTarget =
                             !current.isPinging && (current.pingTargetHost == previousHost || current.pingSamples.isEmpty())
+                        val updatedWifiState = if (restoreCredsNow) {
+                            current.wifiConfigState.copy(
+                                adminUsername = stored.gatewayUsername,
+                                adminPassword = stored.gatewayPassword,
+                                rememberCredentials = stored.rememberGatewayCredentials,
+                                loginEndpointPath = stored.gatewayLoginPath,
+                                readEndpointPath = stored.gatewayReadPath
+                            )
+                        } else {
+                            current.wifiConfigState
+                        }
                         current.copy(
                             config = stored.config,
                             routerProfiles = stored.profiles,
@@ -110,6 +127,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                             notifyOutages = stored.notifyOutages,
                             probeHistory = stored.probeHistory,
                             updateRepoSlug = stored.updateRepoSlug,
+                            wifiConfigState = updatedWifiState,
                             updateCheckResult = if (current.updateCheckResult.status == UpdateCheckStatus.IDLE) {
                                 current.updateCheckResult.copy(
                                     currentVersion = BuildConfig.VERSION_NAME,
@@ -179,6 +197,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         portScanJob?.cancel()
         lanScanJob?.cancel()
         dnsJob?.cancel()
+        credentialSaveJob?.cancel()
     }
 
     fun setAppInForeground(inForeground: Boolean) {
@@ -339,10 +358,28 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateWifiAdminUsername(value: String) {
         _uiState.update { it.copy(wifiConfigState = it.wifiConfigState.copy(adminUsername = value)) }
+        scheduleGatewayCredentialsSave(immediate = false)
     }
 
     fun updateWifiAdminPassword(value: String) {
         _uiState.update { it.copy(wifiConfigState = it.wifiConfigState.copy(adminPassword = value)) }
+        scheduleGatewayCredentialsSave(immediate = false)
+    }
+
+    fun setRememberGatewayCredentials(remember: Boolean) {
+        _uiState.update { it.copy(wifiConfigState = it.wifiConfigState.copy(rememberCredentials = remember)) }
+        credentialSaveJob?.cancel()
+        if (remember) {
+            scheduleGatewayCredentialsSave(immediate = true)
+            _messages.tryEmit("Login e senha serão salvos neste aparelho")
+        } else {
+            viewModelScope.launch {
+                withContext(NonCancellable) {
+                    preferencesRepository.clearGatewayCredentials()
+                }
+            }
+            _messages.tryEmit("Credenciais removidas do armazenamento")
+        }
     }
 
     fun updateWifiBand(band: WifiBand) {
@@ -378,6 +415,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateWifiReadEndpoint(path: String) {
         _uiState.update { it.copy(wifiConfigState = it.wifiConfigState.copy(readEndpointPath = path)) }
+        scheduleGatewayCredentialsSave(immediate = false)
     }
 
     fun updateWifiWriteEndpoint(path: String) {
@@ -394,11 +432,34 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateWifiLoginEndpoint(path: String) {
         _uiState.update { it.copy(wifiConfigState = it.wifiConfigState.copy(loginEndpointPath = path)) }
+        scheduleGatewayCredentialsSave(immediate = false)
+    }
+
+    private fun scheduleGatewayCredentialsSave(immediate: Boolean) {
+        credentialSaveJob?.cancel()
+        credentialSaveJob = viewModelScope.launch {
+            if (!immediate) {
+                delay(200L)
+            }
+            val wifi = _uiState.value.wifiConfigState
+            if (wifi.rememberCredentials) {
+                withContext(NonCancellable) {
+                    preferencesRepository.saveGatewayCredentials(
+                        username = wifi.adminUsername,
+                        password = wifi.adminPassword,
+                        loginPath = wifi.loginEndpointPath,
+                        readPath = wifi.readEndpointPath,
+                        remember = true
+                    )
+                }
+            }
+        }
     }
 
     fun loginToWifiGateway() {
         val state = _uiState.value
         val wifi = state.wifiConfigState
+        scheduleGatewayCredentialsSave(immediate = true)
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -490,6 +551,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun readWifiFromGateway() {
+        scheduleGatewayCredentialsSave(immediate = true)
         viewModelScope.launch {
             val state = _uiState.value
             val wifi = state.wifiConfigState
