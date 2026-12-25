@@ -591,9 +591,6 @@ fun MeuRoteadorApp(
                                     config = uiState.config,
                                     themeMode = uiState.themeMode,
                                     glassEffectMode = uiState.glassEffectMode,
-                                    autoRefreshInterval = uiState.autoRefreshInterval,
-                                    connectionTimeout = uiState.connectionTimeout,
-                                    probeHistoryCount = uiState.probeHistory.size,
                                     hasNotificationPermission = hasNotificationPermission,
                                     autoCheckUpdates = uiState.autoCheckUpdates,
                                     notifyUpdates = uiState.notifyUpdates,
@@ -604,10 +601,6 @@ fun MeuRoteadorApp(
                                     canInstallPackages = canInstallPackages,
                                     onSelectTheme = viewModel::setThemeMode,
                                     onSelectGlassMode = viewModel::setGlassEffectMode,
-                                    onSelectAutoRefresh = viewModel::setAutoRefreshInterval,
-                                    onSelectTimeout = viewModel::setConnectionTimeout,
-                                    onClearWebViewCache = viewModel::clearWebViewCacheAndCookies,
-                                    onClearHistory = viewModel::clearProbeHistory,
                                     onRequestNotificationPermission = requestNotificationPermission,
                                     onOpenNotificationSettings = openNotificationSettings,
                                     onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
@@ -615,10 +608,6 @@ fun MeuRoteadorApp(
                                     onSetNotifyOutages = viewModel::setNotifyOutages,
                                     onSendTestNotification = { viewModel.sendTestNotification() },
                                     onCheckForUpdates = { repo -> viewModel.checkForAppUpdates(repo) },
-                                    onOpenAdmin = {
-                                        hasVisitedWebAdmin = true
-                                        currentTab = AppTab.WEB_ADMIN
-                                    },
                                     onOpenUrlInApp = { url ->
                                         viewModel.requestOpenCustomWebUrl(url)
                                         hasVisitedWebAdmin = true
@@ -634,8 +623,7 @@ fun MeuRoteadorApp(
                                     },
                                     onCancelInAppUpdate = viewModel::cancelInAppUpdate,
                                     onInstallDownloadedUpdate = viewModel::installDownloadedUpdate,
-                                    onRequestInstallPermission = openInstallPermissionSettings,
-                                    onBuildReport = viewModel::buildShareReport
+                                    onRequestInstallPermission = openInstallPermissionSettings
                                 )
                                 AppTab.WEB_ADMIN -> Unit
                             }

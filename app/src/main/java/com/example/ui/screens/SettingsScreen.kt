@@ -1,11 +1,8 @@
 package com.example.ui.screens
 
-import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,25 +27,17 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.InstallMobile
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -57,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -72,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,13 +68,10 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.model.AppUpdateCheckResult
-import com.example.model.AutoRefreshInterval
-import com.example.model.ConnectionTimeoutOption
 import com.example.model.GlassEffectMode
 import com.example.model.InAppUpdatePhase
 import com.example.model.InAppUpdateState
 import com.example.model.RouterConfig
-import com.example.model.SecurityTip
 import com.example.model.ThemeMode
 import com.example.model.UpdateCheckStatus
 import com.example.ui.components.GlassCard
@@ -132,9 +116,6 @@ fun SettingsScreen(
     config: RouterConfig,
     themeMode: ThemeMode,
     glassEffectMode: GlassEffectMode = GlassEffectMode.FULL,
-    autoRefreshInterval: AutoRefreshInterval = AutoRefreshInterval.MANUAL,
-    connectionTimeout: ConnectionTimeoutOption = ConnectionTimeoutOption.NORMAL,
-    probeHistoryCount: Int = 0,
     hasNotificationPermission: Boolean = false,
     autoCheckUpdates: Boolean = true,
     notifyUpdates: Boolean = true,
@@ -145,10 +126,6 @@ fun SettingsScreen(
     canInstallPackages: Boolean = true,
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectGlassMode: (GlassEffectMode) -> Unit = {},
-    onSelectAutoRefresh: (AutoRefreshInterval) -> Unit = {},
-    onSelectTimeout: (ConnectionTimeoutOption) -> Unit = {},
-    onClearWebViewCache: () -> Unit = {},
-    onClearHistory: () -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
     onSetAutoCheckUpdates: (Boolean) -> Unit = {},
@@ -156,50 +133,13 @@ fun SettingsScreen(
     onSetNotifyOutages: (Boolean) -> Unit = {},
     onSendTestNotification: () -> Unit = {},
     onCheckForUpdates: (String) -> Unit = {},
-    onOpenAdmin: () -> Unit = {},
     onOpenUrlInApp: (String) -> Unit = {},
     onDownloadApkInApp: (String, String?) -> Unit = { _, _ -> },
     onCancelInAppUpdate: () -> Unit = {},
     onInstallDownloadedUpdate: () -> Unit = {},
     onRequestInstallPermission: () -> Unit = {},
-    onBuildReport: () -> String,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-
-    var repoInput by remember(updateRepoSlug) { mutableStateOf(updateRepoSlug) }
-    var expandedTipIndex by remember { mutableStateOf<Int?>(0) }
-
-    val tips = remember {
-        listOf(
-            SecurityTip(
-                title = "Troque a senha padrão de fábrica",
-                summary = "Senhas como admin/admin são o principal risco em redes domésticas.",
-                recommendation = "Use uma senha exclusiva para o painel do roteador (192.168.0.1) diferente da senha do Wi-Fi."
-            ),
-            SecurityTip(
-                title = "Ative WPA2-AES ou WPA3",
-                summary = "Evite WEP ou WPA/TKIP, pois são fáceis de quebrar.",
-                recommendation = "No painel web, vá em Segurança Wireless e selecione WPA2-PSK (AES) ou WPA3-SAE."
-            ),
-            SecurityTip(
-                title = "Desative o WPS",
-                summary = "O recurso WPS por PIN possui vulnerabilidades conhecidas.",
-                recommendation = "Mantenha o WPS desligado e conecte novos aparelhos digitando a senha normalmente."
-            ),
-            SecurityTip(
-                title = "Atualize o firmware",
-                summary = "Fabricantes corrigem falhas de segurança e melhoram estabilidade.",
-                recommendation = "Verifique periodicamente a seção Sistema / Atualização no painel do roteador."
-            ),
-            SecurityTip(
-                title = "Separe redes 2,4 GHz e 5 GHz",
-                summary = "2,4 GHz alcança mais longe; 5 GHz oferece maior velocidade perto do roteador.",
-                recommendation = "Use a rede 5 GHz para TVs, consoles e celulares próximos ao roteador."
-            )
-        )
-    }
-
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -211,182 +151,6 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Admin Web Panel Card (moved inside Configurações)
-            item(key = "admin_panel") {
-                SectionTitle(
-                    title = stringResource(R.string.nav_web_admin),
-                    icon = Icons.Default.Language
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                GlassCard(
-                    shape = RoundedCornerShape(22.dp),
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    onClick = onOpenAdmin,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_admin_card")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Language,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Painel Admin do roteador",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = config.baseUrl,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Button(
-                            onClick = onOpenAdmin,
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("settings_open_admin_button")
-                        ) {
-                            Text("Abrir", fontWeight = FontWeight.SemiBold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Advanced App & Connection Controls Card
-            item(key = "advanced_controls") {
-                SectionTitle(
-                    title = "Controles avançados",
-                    icon = Icons.Default.Tune
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                GlassCard(
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Atualização automática do status",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Pausa automaticamente quando o app está em segundo plano.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                AutoRefreshInterval.entries.forEachIndexed { idx, interval ->
-                                    SegmentedButton(
-                                        shape = SegmentedButtonDefaults.itemShape(
-                                            index = idx,
-                                            count = AutoRefreshInterval.entries.size
-                                        ),
-                                        onClick = { onSelectAutoRefresh(interval) },
-                                        selected = autoRefreshInterval == interval,
-                                        modifier = Modifier.testTag("settings_refresh_${interval.name.lowercase()}")
-                                    ) {
-                                        Text(interval.label, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Tempo limite de conexão (timeout)",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Aumente para 5s ou 8s se o painel do roteador demorar a responder.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                ConnectionTimeoutOption.entries.forEachIndexed { idx, opt ->
-                                    SegmentedButton(
-                                        shape = SegmentedButtonDefaults.itemShape(
-                                            index = idx,
-                                            count = ConnectionTimeoutOption.entries.size
-                                        ),
-                                        onClick = { onSelectTimeout(opt) },
-                                        selected = connectionTimeout == opt,
-                                        modifier = Modifier.testTag("settings_timeout_${opt.name.lowercase()}")
-                                    ) {
-                                        Text(opt.label, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                        OutlinedButton(
-                            onClick = onClearWebViewCache,
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_clear_webview_button")
-                        ) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Limpar cache e cookies do painel")
-                        }
-
-                        if (probeHistoryCount > 0) {
-                            OutlinedButton(
-                                onClick = onClearHistory,
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("settings_clear_history_button")
-                            ) {
-                                Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Limpar histórico de quedas ($probeHistoryCount)")
-                            }
-                        }
-                    }
-                }
-            }
-
             // Appearance Card
             item(key = "appearance") {
                 SectionTitle(
@@ -812,26 +576,8 @@ fun SettingsScreen(
                             )
                         }
 
-                        OutlinedTextField(
-                            value = repoInput,
-                            onValueChange = { repoInput = it },
-                            label = { Text(stringResource(R.string.settings_update_repo_label)) },
-                            placeholder = { Text("robsonsilvadosanjos/Technicolor-MGA5331CLB") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = JetBrainsMonoFontFamily
-                            ),
-                            supportingText = {
-                                Text("Consulta as releases públicas no GitHub para baixar o APK mais recente.")
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_update_repo_input")
-                        )
-
                         Button(
-                            onClick = { onCheckForUpdates(repoInput) },
+                            onClick = { onCheckForUpdates(updateRepoSlug) },
                             enabled = !isChecking,
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier
@@ -1170,104 +916,6 @@ fun SettingsScreen(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text("Abrir no app (GitHub)")
                                         }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Share Diagnostics Report
-            item(key = "share_report") {
-                OutlinedButton(
-                    onClick = {
-                        val report = onBuildReport()
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "Diagnóstico do Roteador ${config.host}")
-                            putExtra(Intent.EXTRA_TEXT, report)
-                        }
-                        runCatching {
-                            context.startActivity(
-                                Intent.createChooser(sendIntent, "Compartilhar diagnóstico")
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("settings_share_report_button")
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.settings_share_report))
-                }
-            }
-
-            // Security Tips
-            item(key = "security_tips") {
-                SectionTitle(
-                    title = stringResource(R.string.settings_security_tips),
-                    icon = Icons.Default.Shield
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                GlassCard(
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                        tips.forEachIndexed { idx, tip ->
-                            if (idx > 0) {
-                                HorizontalDivider(color = dividerColor)
-                            }
-                            val expanded = expandedTipIndex == idx
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        expandedTipIndex = if (expanded) null else idx
-                                    }
-                                    .padding(16.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = tip.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                    )
-                                    Icon(
-                                        imageVector = if (expanded) {
-                                            Icons.Default.ExpandLess
-                                        } else {
-                                            Icons.Default.ExpandMore
-                                        },
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                AnimatedVisibility(visible = expanded) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(top = 8.dp)
-                                    ) {
-                                        Text(
-                                            text = tip.summary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = tip.recommendation,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
                                     }
                                 }
                             }
