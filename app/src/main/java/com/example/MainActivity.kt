@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -34,14 +35,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -114,8 +113,8 @@ private val navDestinations = listOf(
     NavDestination(
         tab = AppTab.DASHBOARD,
         labelRes = R.string.nav_dashboard,
-        selectedIcon = Icons.Filled.Dashboard,
-        unselectedIcon = Icons.Outlined.Dashboard,
+        selectedIcon = Icons.Filled.Home,
+        unselectedIcon = Icons.Outlined.Home,
         testTag = "nav_dashboard"
     ),
     NavDestination(
@@ -124,13 +123,6 @@ private val navDestinations = listOf(
         selectedIcon = Icons.Filled.Wifi,
         unselectedIcon = Icons.Outlined.Wifi,
         testTag = "nav_wifi"
-    ),
-    NavDestination(
-        tab = AppTab.DIAGNOSTICS,
-        labelRes = R.string.nav_tools,
-        selectedIcon = Icons.Filled.NetworkCheck,
-        unselectedIcon = Icons.Outlined.NetworkCheck,
-        testTag = "nav_diagnostics"
     ),
     NavDestination(
         tab = AppTab.SETTINGS,
@@ -399,9 +391,13 @@ fun MeuRoteadorApp(
         }
     }
 
-    // Back button returns to Dashboard from secondary tabs
+    // Back button returns to Settings from Diagnostics, otherwise Dashboard
     BackHandler(enabled = currentTab != AppTab.DASHBOARD) {
-        currentTab = AppTab.DASHBOARD
+        currentTab = if (currentTab == AppTab.DIAGNOSTICS) {
+            AppTab.SETTINGS
+        } else {
+            AppTab.DASHBOARD
+        }
     }
 
     val showFeedback: (String) -> Unit = { msg ->
@@ -413,7 +409,8 @@ fun MeuRoteadorApp(
             val useNavRail = maxWidth >= 600.dp
             val glassNavItems = navDestinations.map { dest ->
                 val isSelected = currentTab == dest.tab ||
-                    (dest.tab == AppTab.SETTINGS && currentTab == AppTab.WEB_ADMIN)
+                    (dest.tab == AppTab.SETTINGS &&
+                        (currentTab == AppTab.WEB_ADMIN || currentTab == AppTab.DIAGNOSTICS))
                 GlassNavItem(
                     label = stringResource(dest.labelRes),
                     selectedIcon = dest.selectedIcon,
@@ -434,13 +431,37 @@ fun MeuRoteadorApp(
                     contentWindowInsets = WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Horizontal + WindowInsetsSides.Top
                     ),
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    snackbarHost = {
+                        SnackbarHost(snackbarHostState) { data ->
+                            GlassCard(
+                                shape = RoundedCornerShape(20.dp),
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                elevation = 12.dp,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Text(
+                                        text = data.visuals.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    },
                     topBar = {
                         if (currentTab != AppTab.WEB_ADMIN) {
                             TopAppBar(
                                 colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = Color.Transparent,
-                                    scrolledContainerColor = Color.Transparent,
+                                    containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.36f),
+                                    scrolledContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.62f),
                                     titleContentColor = MaterialTheme.colorScheme.onBackground
                                 ),
                                 title = {
@@ -608,6 +629,7 @@ fun MeuRoteadorApp(
                                     onSetNotifyOutages = viewModel::setNotifyOutages,
                                     onSendTestNotification = { viewModel.sendTestNotification() },
                                     onCheckForUpdates = { repo -> viewModel.checkForAppUpdates(repo) },
+                                    onOpenDiagnostics = { currentTab = AppTab.DIAGNOSTICS },
                                     onOpenUrlInApp = { url ->
                                         viewModel.requestOpenCustomWebUrl(url)
                                         hasVisitedWebAdmin = true

@@ -3,11 +3,13 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -25,9 +27,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -36,13 +40,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -97,45 +101,75 @@ fun LiquidGlassBackground(
                 val h = size.height
                 val topLeftBloom = Brush.radialGradient(
                     colors = if (isDark) {
-                        listOf(AuroraCyan.copy(alpha = 0.24f), Color.Transparent)
+                        listOf(AuroraCyan.copy(alpha = 0.30f), Color.Transparent)
                     } else {
-                        listOf(AuroraCyan.copy(alpha = 0.18f), Color.Transparent)
+                        listOf(AuroraCyan.copy(alpha = 0.22f), Color.Transparent)
                     },
                     center = Offset(w * 0.12f, h * 0.06f),
-                    radius = maxOf(w, h) * 0.58f
+                    radius = maxOf(w, h) * 0.60f
                 )
                 val midRightBloom = Brush.radialGradient(
                     colors = if (isDark) {
-                        listOf(AuroraBlue.copy(alpha = 0.22f), Color.Transparent)
+                        listOf(AuroraBlue.copy(alpha = 0.28f), Color.Transparent)
                     } else {
-                        listOf(AuroraBlue.copy(alpha = 0.14f), Color.Transparent)
+                        listOf(AuroraBlue.copy(alpha = 0.18f), Color.Transparent)
                     },
-                    center = Offset(w * 0.94f, h * 0.34f),
-                    radius = maxOf(w, h) * 0.54f
+                    center = Offset(w * 0.94f, h * 0.32f),
+                    radius = maxOf(w, h) * 0.56f
+                )
+                val centerPrismBloom = Brush.radialGradient(
+                    colors = if (isDark) {
+                        listOf(AuroraIndigo.copy(alpha = 0.20f), Color.Transparent)
+                    } else {
+                        listOf(AuroraCyan.copy(alpha = 0.12f), Color.Transparent)
+                    },
+                    center = Offset(w * 0.52f, h * 0.50f),
+                    radius = maxOf(w, h) * 0.48f
                 )
                 val bottomTealBloom = Brush.radialGradient(
                     colors = if (isDark) {
-                        listOf(AuroraTeal.copy(alpha = 0.18f), Color.Transparent)
+                        listOf(AuroraTeal.copy(alpha = 0.22f), Color.Transparent)
                     } else {
-                        listOf(AuroraTeal.copy(alpha = 0.13f), Color.Transparent)
+                        listOf(AuroraTeal.copy(alpha = 0.16f), Color.Transparent)
                     },
-                    center = Offset(w * 0.24f, h * 0.88f),
-                    radius = maxOf(w, h) * 0.56f
+                    center = Offset(w * 0.22f, h * 0.88f),
+                    radius = maxOf(w, h) * 0.58f
                 )
                 val deepCornerBloom = Brush.radialGradient(
                     colors = if (isDark) {
-                        listOf(AuroraIndigo.copy(alpha = 0.16f), Color.Transparent)
+                        listOf(AuroraIndigo.copy(alpha = 0.20f), Color.Transparent)
                     } else {
-                        listOf(AuroraIndigo.copy(alpha = 0.08f), Color.Transparent)
+                        listOf(AuroraIndigo.copy(alpha = 0.11f), Color.Transparent)
                     },
-                    center = Offset(w * 0.86f, h * 0.92f),
-                    radius = maxOf(w, h) * 0.45f
+                    center = Offset(w * 0.88f, h * 0.92f),
+                    radius = maxOf(w, h) * 0.46f
+                )
+                val diagonalGlassBand = Brush.linearGradient(
+                    colors = if (isDark) {
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.035f),
+                            AuroraCyan.copy(alpha = 0.045f),
+                            Color.Transparent
+                        )
+                    } else {
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.35f),
+                            Color.White.copy(alpha = 0.18f),
+                            Color.Transparent
+                        )
+                    },
+                    start = Offset(0f, h * 0.18f),
+                    end = Offset(w, h * 0.72f)
                 )
                 onDrawBehind {
                     drawRect(brush = topLeftBloom)
                     drawRect(brush = midRightBloom)
+                    drawRect(brush = centerPrismBloom)
                     drawRect(brush = bottomTealBloom)
                     drawRect(brush = deepCornerBloom)
+                    drawRect(brush = diagonalGlassBand)
                 }
             },
         content = content
@@ -192,30 +226,30 @@ fun GlassCard(
         when {
             accentColor != null && isDark -> Brush.linearGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = 0.22f),
-                    Color(0xB80E1B33),
-                    accentColor.copy(alpha = 0.10f)
+                    accentColor.copy(alpha = 0.25f),
+                    Color(0xC20D1A32),
+                    accentColor.copy(alpha = 0.12f)
                 )
             )
             accentColor != null && !isDark -> Brush.linearGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = 0.16f),
-                    Color(0xD8FFFFFF),
-                    accentColor.copy(alpha = 0.07f)
+                    accentColor.copy(alpha = 0.18f),
+                    Color(0xDCFFFFFF),
+                    accentColor.copy(alpha = 0.09f)
                 )
             )
             isDark -> Brush.linearGradient(
                 colors = listOf(
-                    Color(0x36FFFFFF),
-                    Color(0x16A8D8FF),
-                    Color(0x140A152B)
+                    Color(0x3DFFFFFF),
+                    Color(0x1C9DD4FF),
+                    Color(0x1C0A152B)
                 )
             )
             else -> Brush.linearGradient(
                 colors = listOf(
-                    Color(0xE8FFFFFF),
-                    Color(0xCCEEF6FF),
-                    Color(0xB8E2EEF9)
+                    Color(0xF0FFFFFF),
+                    Color(0xD2ECF5FF),
+                    Color(0xC2DFEDF9)
                 )
             )
         }
@@ -223,33 +257,51 @@ fun GlassCard(
 
     val rimBrush = remember(isDark, accentColor) {
         val topHighlight = when {
-            accentColor != null -> accentColor.copy(alpha = if (isDark) 0.65f else 0.55f)
-            isDark -> Color.White.copy(alpha = 0.34f)
-            else -> Color.White.copy(alpha = 0.95f)
+            accentColor != null -> accentColor.copy(alpha = if (isDark) 0.78f else 0.65f)
+            isDark -> Color.White.copy(alpha = 0.46f)
+            else -> Color.White.copy(alpha = 0.98f)
         }
+        val midEdge = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.62f)
         val bottomEdge = when {
-            accentColor != null -> accentColor.copy(alpha = 0.16f)
-            isDark -> Color(0xFF7DD3FC).copy(alpha = 0.10f)
-            else -> Color(0xFF64748B).copy(alpha = 0.18f)
+            accentColor != null -> accentColor.copy(alpha = if (isDark) 0.30f else 0.22f)
+            isDark -> Color(0xFF7DD3FC).copy(alpha = 0.22f)
+            else -> Color(0xFF64748B).copy(alpha = 0.22f)
         }
         Brush.linearGradient(
-            colors = listOf(
-                topHighlight,
-                if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.55f),
-                bottomEdge
-            )
+            colors = listOf(topHighlight, midEdge, bottomEdge)
         )
     }
 
-    val sheenColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.55f)
+    val causticTint = accentColor ?: AuroraCyan
+    val sheenColor = if (isDark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.68f)
+    val interactionSource = if (onClick != null) remember { MutableInteractionSource() } else null
+    val isPressed = interactionSource?.collectIsPressedAsState()?.value == true
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "glass_card_press_scale"
+    )
     val baseModifier = modifier
+        .then(
+            if (interactionSource != null) {
+                Modifier.graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+            } else {
+                Modifier
+            }
+        )
         .then(
             if (elevation > 0.dp) {
                 Modifier.shadow(
                     elevation = elevation,
                     shape = shape,
-                    ambientColor = if (isDark) Color(0xFF000000) else Color(0xFF334155).copy(alpha = 0.25f),
-                    spotColor = (accentColor ?: AuroraCyan).copy(alpha = if (isDark) 0.28f else 0.18f)
+                    ambientColor = if (isDark) Color(0xFF000000) else Color(0xFF334155).copy(alpha = 0.24f),
+                    spotColor = causticTint.copy(alpha = if (isDark) 0.34f else 0.20f)
                 )
             } else {
                 Modifier
@@ -257,21 +309,71 @@ fun GlassCard(
         )
         .clip(shape)
         .background(brush = fillBrush)
-        .drawBehind {
-            // Subtle curved top specular highlight simulating liquid glass refraction
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(sheenColor, Color.Transparent),
-                    startY = 0f,
-                    endY = size.height * 0.32f
+        .drawWithCache {
+            val w = size.width
+            val h = size.height
+            // Extra Layer 1: Curved overhead specular dome simulating thick glass lens
+            val specularDome = Brush.radialGradient(
+                colors = listOf(sheenColor, Color.Transparent),
+                center = Offset(w * 0.22f, -h * 0.08f),
+                radius = maxOf(w * 0.72f, h * 0.95f)
+            )
+            // Extra Layer 2: Soft vertical frost veil fading gently from the top rim
+            val topFrostVeil = Brush.verticalGradient(
+                colors = listOf(
+                    if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.45f),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = h * 0.38f
+            )
+            // Extra Layer 3: Opposite-corner internal caustic glow
+            val bottomCaustic = Brush.radialGradient(
+                colors = listOf(
+                    causticTint.copy(alpha = if (isDark) 0.16f else 0.10f),
+                    Color.Transparent
+                ),
+                center = Offset(w * 0.90f, h * 1.06f),
+                radius = maxOf(w * 0.56f, h * 0.85f)
+            )
+            // Extra Layer 4: Crisp top & subtle bottom specular edge glint lines
+            val topEdgeGlint = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    if (isDark) Color.White.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.95f),
+                    if (isDark) causticTint.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.70f),
+                    Color.Transparent
                 )
             )
+            val bottomEdgeGlint = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    causticTint.copy(alpha = if (isDark) 0.22f else 0.14f),
+                    Color.Transparent
+                )
+            )
+            val edgeStrokePx = 1.4.dp.toPx()
+            onDrawBehind {
+                drawRect(brush = specularDome)
+                drawRect(brush = topFrostVeil)
+                drawRect(brush = bottomCaustic)
+                drawRect(
+                    brush = topEdgeGlint,
+                    topLeft = Offset(0f, 0f),
+                    size = androidx.compose.ui.geometry.Size(w, edgeStrokePx)
+                )
+                drawRect(
+                    brush = bottomEdgeGlint,
+                    topLeft = Offset(0f, (h - edgeStrokePx).coerceAtLeast(0f)),
+                    size = androidx.compose.ui.geometry.Size(w, edgeStrokePx)
+                )
+            }
         }
-        .border(width = 1.dp, brush = rimBrush, shape = shape)
+        .border(width = 1.1.dp, brush = rimBrush, shape = shape)
         .then(
-            if (onClick != null) {
+            if (onClick != null && interactionSource != null) {
                 Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = ripple(color = accentColor ?: MaterialTheme.colorScheme.primary),
                     onClick = onClick
                 )
@@ -313,12 +415,12 @@ fun GlassNavDock(
     ) {
         GlassCard(
             shape = dockShape,
-            elevation = 14.dp,
+            elevation = 18.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
                 .background(
-                    color = if (isDark) Color(0x99061020) else Color(0xBDF5FAFF),
+                    color = if (isDark) Color(0xB0061020) else Color(0xD4F5FAFF),
                     shape = dockShape
                 )
         ) {
@@ -359,16 +461,30 @@ fun GlassNavDock(
                         modifier = Modifier
                             .weight(1f)
                             .clip(itemShape)
-                            .background(pillColor)
                             .then(
                                 if (item.selected) {
-                                    Modifier.border(
-                                        width = 0.8.dp,
-                                        color = MaterialTheme.colorScheme.primary.copy(
-                                            alpha = if (isDark) 0.45f else 0.30f
-                                        ),
-                                        shape = itemShape
-                                    )
+                                    Modifier
+                                        .background(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = if (isDark) 0.14f else 0.65f),
+                                                    pillColor,
+                                                    pillColor.copy(alpha = (pillColor.alpha * 0.72f))
+                                                )
+                                            )
+                                        )
+                                        .border(
+                                            width = 0.9.dp,
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = if (isDark) 0.36f else 0.85f),
+                                                    MaterialTheme.colorScheme.primary.copy(
+                                                        alpha = if (isDark) 0.50f else 0.35f
+                                                    )
+                                                )
+                                            ),
+                                            shape = itemShape
+                                        )
                                 } else {
                                     Modifier
                                 }
@@ -427,12 +543,12 @@ fun GlassNavRail(
     ) {
         GlassCard(
             shape = railShape,
-            elevation = 10.dp,
+            elevation = 14.dp,
             modifier = Modifier
                 .width(98.dp)
                 .fillMaxHeight()
                 .background(
-                    color = if (isDark) Color(0x88061020) else Color(0xBBF5FAFF),
+                    color = if (isDark) Color(0xA6061020) else Color(0xCCF5FAFF),
                     shape = railShape
                 )
         ) {
@@ -463,14 +579,28 @@ fun GlassNavRail(
                             .fillMaxWidth()
                             .height(58.dp)
                             .clip(itemShape)
-                            .background(pillColor)
                             .then(
                                 if (item.selected) {
-                                    Modifier.border(
-                                        0.8.dp,
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-                                        itemShape
-                                    )
+                                    Modifier
+                                        .background(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = if (isDark) 0.14f else 0.65f),
+                                                    pillColor,
+                                                    pillColor.copy(alpha = (pillColor.alpha * 0.72f))
+                                                )
+                                            )
+                                        )
+                                        .border(
+                                            width = 0.9.dp,
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = if (isDark) 0.36f else 0.85f),
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
+                                                )
+                                            ),
+                                            shape = itemShape
+                                        )
                                 } else {
                                     Modifier
                                 }
@@ -504,6 +634,94 @@ fun GlassNavRail(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Unified glowing circular glass icon badge used across cards, banners, and quick actions.
+ */
+@Composable
+fun GlassIconBadge(
+    icon: ImageVector,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 42.dp,
+    iconSize: Dp = 20.dp,
+    iconTint: Color = accentColor,
+    contentDescription: String? = null
+) {
+    val isDark = LocalIsDarkTheme.current
+    val fillBrush = remember(isDark, accentColor) {
+        Brush.linearGradient(
+            colors = listOf(
+                accentColor.copy(alpha = if (isDark) 0.28f else 0.20f),
+                accentColor.copy(alpha = if (isDark) 0.12f else 0.08f)
+            )
+        )
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(brush = fillBrush)
+            .border(
+                width = 0.9.dp,
+                color = accentColor.copy(alpha = if (isDark) 0.48f else 0.32f),
+                shape = CircleShape
+            )
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
+ * Refined glass status pill badge with subtle hairline border and optional leading icon.
+ */
+@Composable
+fun GlassPillBadge(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
+    val isDark = LocalIsDarkTheme.current
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = color.copy(alpha = if (isDark) 0.16f else 0.12f),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 0.85.dp,
+            color = color.copy(alpha = if (isDark) 0.42f else 0.30f)
+        ),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

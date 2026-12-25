@@ -2,7 +2,7 @@
     <string name="app_name">Meu Roteador</string>
 
     <!-- Navigation -->
-    <string name="nav_dashboard">Painel</string>
+    <string name="nav_dashboard">Inicial</string>
     <string name="nav_wifi">Wi-Fi</string>
     <string name="nav_web_admin">Admin</string>
     <string name="nav_tools">Testes</string>

@@ -76,6 +76,8 @@ import com.example.R
 import com.example.model.RouterUiState
 import com.example.model.WifiGatewayAuthType
 import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassIconBadge
+import com.example.ui.components.GlassPillBadge
 import com.example.ui.components.SectionTitle
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
@@ -121,7 +123,7 @@ fun WifiConfigScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Live Wi-Fi snapshot from Android
             item {
@@ -145,27 +147,21 @@ fun WifiConfigScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        (if (wifiConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-                                            .copy(alpha = 0.16f)
-                                    )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Wifi,
-                                    contentDescription = null,
-                                    tint = if (wifiConnected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                            GlassIconBadge(
+                                icon = Icons.Default.Wifi,
+                                accentColor = if (wifiConnected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                iconTint = if (wifiConnected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                size = 44.dp,
+                                iconSize = 22.dp
+                            )
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -265,28 +261,21 @@ fun WifiConfigScreen(
                                 profile.reachable -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.outline
                             }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(badgeColor.copy(alpha = 0.16f))
-                            ) {
-                                Icon(
-                                    imageVector = if (wifiState.isAuthenticated) {
-                                        Icons.Default.LockOpen
-                                    } else {
-                                        Icons.Default.AdminPanelSettings
-                                    },
-                                    contentDescription = null,
-                                    tint = if (wifiState.isAuthenticated || profile.reachable) {
-                                        badgeColor
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                            GlassIconBadge(
+                                icon = if (wifiState.isAuthenticated) {
+                                    Icons.Default.LockOpen
+                                } else {
+                                    Icons.Default.AdminPanelSettings
+                                },
+                                accentColor = badgeColor,
+                                iconTint = if (wifiState.isAuthenticated || profile.reachable) {
+                                    badgeColor
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                size = 44.dp,
+                                iconSize = 22.dp
+                            )
 
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -711,18 +700,7 @@ private fun MetadataPill(
     text: String,
     color: Color
 ) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = color.copy(alpha = 0.14f)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = color,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-        )
-    }
+    GlassPillBadge(text = text, color = color)
 }
 
 @Composable
@@ -731,33 +709,7 @@ private fun StatusPill(
     color: Color,
     icon: ImageVector? = null
 ) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = color.copy(alpha = 0.16f)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    GlassPillBadge(text = text, color = color, icon = icon)
 }
 
 @Composable

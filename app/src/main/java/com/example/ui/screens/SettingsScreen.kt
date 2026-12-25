@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -75,6 +76,8 @@ import com.example.model.RouterConfig
 import com.example.model.ThemeMode
 import com.example.model.UpdateCheckStatus
 import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassIconBadge
+import com.example.ui.components.GlassPillBadge
 import com.example.ui.components.SectionTitle
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import java.text.SimpleDateFormat
@@ -133,6 +136,7 @@ fun SettingsScreen(
     onSetNotifyOutages: (Boolean) -> Unit = {},
     onSendTestNotification: () -> Unit = {},
     onCheckForUpdates: (String) -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     onOpenUrlInApp: (String) -> Unit = {},
     onDownloadApkInApp: (String, String?) -> Unit = { _, _ -> },
     onCancelInAppUpdate: () -> Unit = {},
@@ -149,8 +153,70 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Diagnostics / Testes Card (moved from bottom nav)
+            item(key = "diagnostics_panel") {
+                SectionTitle(
+                    title = stringResource(R.string.nav_tools),
+                    icon = Icons.Default.NetworkCheck
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    onClick = onOpenDiagnostics,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_diagnostics_card")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        GlassIconBadge(
+                            icon = Icons.Default.NetworkCheck,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            size = 44.dp,
+                            iconSize = 22.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Testes de rede",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Latência, portas, rede LAN e DNS",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = onOpenDiagnostics,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("settings_open_diagnostics_button")
+                        ) {
+                            Text("Abrir", fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Appearance Card
             item(key = "appearance") {
                 SectionTitle(
@@ -239,24 +305,16 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(notifAccent.copy(alpha = 0.16f))
-                            ) {
-                                Icon(
-                                    imageVector = if (hasNotificationPermission) {
-                                        Icons.Default.NotificationsActive
-                                    } else {
-                                        Icons.Default.NotificationsOff
-                                    },
-                                    contentDescription = null,
-                                    tint = notifAccent,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                            GlassIconBadge(
+                                icon = if (hasNotificationPermission) {
+                                    Icons.Default.NotificationsActive
+                                } else {
+                                    Icons.Default.NotificationsOff
+                                },
+                                accentColor = notifAccent,
+                                size = 42.dp,
+                                iconSize = 21.dp
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Alertas do aplicativo",
@@ -274,19 +332,10 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = notifAccent.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, notifAccent.copy(alpha = 0.4f))
-                            ) {
-                                Text(
-                                    text = if (hasNotificationPermission) "Permitidas" else "Desativadas",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = notifAccent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
+                            GlassPillBadge(
+                                text = if (hasNotificationPermission) "Permitidas" else "Desativadas",
+                                color = notifAccent
+                            )
                         }
 
                         if (!hasNotificationPermission) {
@@ -500,30 +549,11 @@ fun SettingsScreen(
                                 )
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = statusAccent.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.4f))
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(statusAccent)
-                                    )
-                                    Text(
-                                        text = statusBadgeLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = statusAccent
-                                    )
-                                }
-                            }
+                            GlassPillBadge(
+                                text = statusBadgeLabel,
+                                color = statusAccent,
+                                icon = statusIcon
+                            )
                         }
 
                         if (updateCheckResult.checkedAtMillis > 0L) {

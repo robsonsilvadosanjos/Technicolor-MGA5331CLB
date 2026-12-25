@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -84,13 +85,14 @@ import com.example.model.ProbeStatus
 import com.example.model.RouterUiState
 import com.example.model.UpdateCheckStatus
 import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassIconBadge
+import com.example.ui.components.GlassPillBadge
 import com.example.ui.components.KeyValueRow
 import com.example.ui.components.MetricCard
 import com.example.ui.components.QuickEditIpDialog
 import com.example.ui.components.SectionTitle
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.LocalIsDarkTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -139,7 +141,7 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Hero Banner Card
             item(key = "hero") {
@@ -169,8 +171,9 @@ fun DashboardScreen(
                         MaterialTheme.colorScheme.primary
                     }
                     GlassCard(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
                         accentColor = bannerAccent,
+                        elevation = 4.dp,
                         onClick = onOpenUpdatesTab,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -181,11 +184,11 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.padding(14.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.SystemUpdate,
-                                contentDescription = null,
-                                tint = bannerAccent,
-                                modifier = Modifier.size(22.dp)
+                            GlassIconBadge(
+                                icon = Icons.Default.SystemUpdate,
+                                accentColor = bannerAccent,
+                                size = 40.dp,
+                                iconSize = 20.dp
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -199,19 +202,22 @@ fun DashboardScreen(
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Toque para atualizar dentro do próprio app.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
+                            GlassPillBadge(
                                 text = if (phase == InAppUpdatePhase.READY_TO_INSTALL) "Instalar" else "Ver",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = bannerAccent
+                                color = bannerAccent,
+                                icon = Icons.AutoMirrored.Filled.ArrowForward
                             )
                         }
                     }
@@ -222,24 +228,24 @@ fun DashboardScreen(
             if (!hasLocalNetworkPermission) {
                 item(key = "local_network_permission") {
                     GlassCard(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
                         accentColor = MaterialTheme.colorScheme.tertiary,
                         elevation = 4.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(20.dp)
+                                GlassIconBadge(
+                                    icon = Icons.Default.Warning,
+                                    accentColor = MaterialTheme.colorScheme.tertiary,
+                                    size = 40.dp,
+                                    iconSize = 20.dp
                                 )
                                 Text(
                                     text = "Permissão de rede local necessária para conectar ao roteador (${config.host}) no Android 17.",
@@ -255,7 +261,9 @@ fun DashboardScreen(
                                 Button(
                                     onClick = onRequestLocalNetworkPermission,
                                     shape = RoundedCornerShape(999.dp),
-                                    modifier = Modifier.testTag("dashboard_request_local_network_button")
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("dashboard_request_local_network_button")
                                 ) {
                                     Text("Permitir rede local", fontWeight = FontWeight.SemiBold)
                                 }
@@ -274,23 +282,24 @@ fun DashboardScreen(
                         exit = fadeOut(tween(150))
                     ) {
                         GlassCard(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(22.dp),
                             accentColor = MaterialTheme.colorScheme.tertiary,
+                            elevation = 3.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.tertiary,
-                                        modifier = Modifier.size(20.dp)
+                                    GlassIconBadge(
+                                        icon = Icons.Default.Warning,
+                                        accentColor = MaterialTheme.colorScheme.tertiary,
+                                        size = 40.dp,
+                                        iconSize = 20.dp
                                     )
                                     Text(
                                         text = stringResource(
@@ -304,9 +313,16 @@ fun DashboardScreen(
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                                    TextButton(
+                                    OutlinedButton(
                                         onClick = { onUpdateIp(detectedGateway) },
-                                        modifier = Modifier.testTag("use_detected_gateway_button")
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+                                        ),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("use_detected_gateway_button")
                                     ) {
                                         Text(
                                             text = stringResource(
@@ -387,14 +403,17 @@ fun DashboardScreen(
                         },
                         modifier = Modifier.weight(1f)
                     )
+                    val portsLabel = remember(probe.openPort80, probe.openPort443) {
+                        when {
+                            probe.openPort80 && probe.openPort443 -> "80/443"
+                            probe.openPort80 -> "80"
+                            probe.openPort443 -> "443"
+                            else -> "—"
+                        }
+                    }
                     MetricCard(
                         label = "Portas",
-                        value = buildString {
-                            val list = mutableListOf<String>()
-                            if (probe.openPort80) list.add("80")
-                            if (probe.openPort443) list.add("443")
-                            append(if (list.isEmpty()) "—" else list.joinToString("/"))
-                        },
+                        value = portsLabel,
                         unit = "",
                         accent = if (probe.openPort80 || probe.openPort443) {
                             MaterialTheme.colorScheme.primary
@@ -476,20 +495,34 @@ fun DashboardScreen(
                                 MaterialTheme.colorScheme.error
                             }
                             GlassCard(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 accentColor = calloutAccent,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = if (probe.status == ProbeStatus.UNREACHABLE) {
-                                        "${probe.errorDetail}\nDica: conecte o celular ao Wi-Fi do ${config.name} (${config.host})."
-                                    } else {
-                                        probe.errorDetail
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.padding(12.dp)
-                                )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = calloutAccent,
+                                        modifier = Modifier
+                                            .padding(top = 1.dp)
+                                            .size(18.dp)
+                                    )
+                                    Text(
+                                        text = if (probe.status == ProbeStatus.UNREACHABLE) {
+                                            "${probe.errorDetail}\nDica: conecte o celular ao Wi-Fi do ${config.name} (${config.host})."
+                                        } else {
+                                            probe.errorDetail
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -534,28 +567,40 @@ fun DashboardScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val meta = listOfNotNull(
-                                        wifi.bandLabel,
-                                        wifi.channel?.let { "Canal $it" },
-                                        wifi.wifiStandard
-                                    ).joinToString(" • ")
+                                    val meta = remember(wifi.bandLabel, wifi.channel, wifi.wifiStandard) {
+                                        listOfNotNull(
+                                            wifi.bandLabel,
+                                            wifi.channel?.let { "Canal $it" },
+                                            wifi.wifiStandard
+                                        ).joinToString(" • ")
+                                    }
                                     if (meta.isNotEmpty()) {
                                         Text(
                                             text = meta,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                                 if (wifi.signalPercent != null) {
-                                    Text(
-                                        text = "${wifi.signalPercent}%",
-                                        style = MaterialTheme.typography.headlineSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = wifiAccent ?: MaterialTheme.colorScheme.primary
-                                    )
+                                    val pillTint = wifiAccent ?: MaterialTheme.colorScheme.primary
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = pillTint.copy(alpha = 0.14f),
+                                        border = BorderStroke(0.9.dp, pillTint.copy(alpha = 0.38f))
+                                    ) {
+                                        Text(
+                                            text = "${wifi.signalPercent}%",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = pillTint,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                        )
+                                    }
                                 }
                             }
 
@@ -610,6 +655,7 @@ fun DashboardScreen(
                                     shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .height(48.dp)
                                         .testTag("request_ssid_permission_button")
                                 ) {
                                     Icon(
@@ -695,38 +741,36 @@ fun DashboardScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Live Download / Upload Speed Strip
+                        // Live Download / Upload Glass Speed Tiles
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
-                                ),
+                            GlassCard(
+                                shape = RoundedCornerShape(18.dp),
+                                accentColor = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("wifi_details_download_speed")
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDownward,
-                                        contentDescription = "Download",
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(18.dp)
+                                    GlassIconBadge(
+                                        icon = Icons.Default.ArrowDownward,
+                                        accentColor = MaterialTheme.colorScheme.secondary,
+                                        size = 34.dp,
+                                        iconSize = 17.dp,
+                                        contentDescription = "Download"
                                     )
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Download",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
                                         )
                                         Text(
                                             text = downloadLabel,
@@ -735,38 +779,37 @@ fun DashboardScreen(
                                                 fontWeight = FontWeight.Bold
                                             ),
                                             color = MaterialTheme.colorScheme.secondary,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                             }
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                                ),
+                            GlassCard(
+                                shape = RoundedCornerShape(18.dp),
+                                accentColor = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("wifi_details_upload_speed")
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowUpward,
-                                        contentDescription = "Upload",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
+                                    GlassIconBadge(
+                                        icon = Icons.Default.ArrowUpward,
+                                        accentColor = MaterialTheme.colorScheme.primary,
+                                        size = 34.dp,
+                                        iconSize = 17.dp,
+                                        contentDescription = "Upload"
                                     )
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Upload",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
                                         )
                                         Text(
                                             text = uploadLabel,
@@ -775,7 +818,8 @@ fun DashboardScreen(
                                                 fontWeight = FontWeight.Bold
                                             ),
                                             color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -986,53 +1030,51 @@ fun DashboardScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Verificações",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                val neutralPill = MaterialTheme.colorScheme.onSurface
+                                val outageColor = if (outages > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                                val summaryItems = listOf(
+                                    Triple("Verificações", "${history.size}", neutralPill),
+                                    Triple("Quedas", "$outages", outageColor),
+                                    Triple(
+                                        "Média",
+                                        avgLatency?.let { String.format(Locale.US, "%.0f ms", it) } ?: "—",
+                                        MaterialTheme.colorScheme.primary
                                     )
-                                    Text(
-                                        text = "${history.size}",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Quedas",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "$outages",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = if (outages > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Média",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = avgLatency?.let { String.format(Locale.US, "%.0f ms", it) } ?: "—",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                )
+                                summaryItems.forEach { (label, value, color) ->
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = color.copy(alpha = 0.08f),
+                                        border = BorderStroke(0.8.dp, color.copy(alpha = 0.22f)),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = value,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = color,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
@@ -1053,14 +1095,22 @@ fun DashboardScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
+                                        .padding(vertical = 5.dp)
                                 ) {
                                     Box(
+                                        contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(8.dp)
+                                            .size(14.dp)
                                             .clip(CircleShape)
-                                            .background(entryColor)
-                                    )
+                                            .background(entryColor.copy(alpha = 0.18f))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(entryColor)
+                                        )
+                                    }
                                     Text(
                                         text = timeFormatter.format(Date(entry.timestampMillis)),
                                         style = MaterialTheme.typography.labelSmall.copy(
@@ -1161,18 +1211,19 @@ private fun RouterHeroCard(
                 painter = painterResource(id = R.drawable.img_router_hero),
                 contentDescription = "Ilustração do roteador Wi-Fi",
                 contentScale = ContentScale.Crop,
+                alignment = Alignment.CenterEnd,
                 modifier = Modifier.fillMaxSize()
             )
-            // Deep oceanic scrim with subtle specular sheen for crisp legibility
+            // Deep oceanic scrim with subtle specular sheen for crisp legibility on the left
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xEC040A18),
-                                Color(0xC2061229),
-                                Color(0x38050D1E)
+                                Color(0xDC020712),
+                                Color(0x70040B1A),
+                                Color(0x00020712)
                             )
                         )
                     )
@@ -1287,11 +1338,11 @@ private fun RouterHeroCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val subtitleText = remember(routerUrl, latencyMs) {
+                        if (latencyMs != null) "$routerUrl  •  ${latencyMs} ms" else routerUrl
+                    }
                     Text(
-                        text = buildString {
-                            append(routerUrl)
-                            if (latencyMs != null) append("  •  ${latencyMs} ms")
-                        },
+                        text = subtitleText,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = JetBrainsMonoFontFamily
                         ),
@@ -1299,30 +1350,6 @@ private fun RouterHeroCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onOpenWebAdmin,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF38E1FF),
-                            contentColor = Color(0xFF031C2C)
-                        ),
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
-                        modifier = Modifier.testTag("hero_open_admin_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Speed,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.action_open_admin),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
             }
         }
@@ -1337,9 +1364,8 @@ private fun QuickActionButton(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalIsDarkTheme.current
     GlassCard(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         elevation = 4.dp,
         onClick = onClick,
         modifier = modifier.testTag(testTag)
@@ -1351,32 +1377,13 @@ private fun QuickActionButton(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 14.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.30f else 0.20f),
-                                MaterialTheme.colorScheme.secondary.copy(alpha = if (isDark) 0.16f else 0.12f)
-                            )
-                        )
-                    )
-                    .border(
-                        width = 0.8.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.48f else 0.30f),
-                        shape = CircleShape
-                    )
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
+            GlassIconBadge(
+                icon = icon,
+                accentColor = MaterialTheme.colorScheme.primary,
+                size = 42.dp,
+                iconSize = 20.dp,
+                contentDescription = label
+            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),

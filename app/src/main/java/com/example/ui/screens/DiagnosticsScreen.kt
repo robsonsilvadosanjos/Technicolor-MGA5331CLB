@@ -68,10 +68,11 @@ import com.example.data.RouterDiagnosticsEngine
 import com.example.model.DiagnosticsSubTab
 import com.example.model.RouterUiState
 import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassIconBadge
+import com.example.ui.components.GlassPillBadge
 import com.example.ui.components.LatencySparkChart
 import com.example.ui.components.MetricCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.LocalIsDarkTheme
 import java.util.Locale
 
 @Composable
@@ -232,6 +233,7 @@ private fun PingPanel(
                 } else {
                     ButtonDefaults.buttonColors()
                 },
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -361,18 +363,33 @@ private fun PortsPanel(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Varredura de portas em ${uiState.config.host}",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = "Verifica serviços comuns de administração e rede (SSH, Telnet, DNS, HTTP, HTTPS, RTSP, UPnP).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GlassIconBadge(
+                            icon = Icons.Default.Security,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            size = 42.dp,
+                            iconSize = 20.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Varredura de portas em ${uiState.config.host}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Verifica serviços comuns de administração e rede (SSH, Telnet, DNS, HTTP, HTTPS, RTSP, UPnP).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Button(
                         onClick = onStartScan,
                         enabled = !uiState.isScanningPorts,
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -445,13 +462,12 @@ private fun PortsPanel(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(
+                        GlassPillBadge(
                             text = if (result.isOpen) {
                                 "Aberta (${result.latencyMs ?: 0} ms)"
                             } else {
                                 "Fechada"
                             },
-                            style = MaterialTheme.typography.labelSmall,
                             color = if (result.isOpen) {
                                 MaterialTheme.colorScheme.secondary
                             } else {
@@ -507,15 +523,29 @@ private fun LanScannerPanel(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Scanner local ($prefix.0/24)",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = "Procura endereços ativos na rede Wi-Fi atual usando conexões TCP e ICMP reais.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GlassIconBadge(
+                            icon = Icons.Default.Radar,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            size = 42.dp,
+                            iconSize = 20.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Scanner local ($prefix.0/24)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Procura endereços ativos na rede Wi-Fi atual usando conexões TCP e ICMP reais.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     if (uiState.isScanningLan) {
                         LinearProgressIndicator(
                             progress = { uiState.lanScanProgress.coerceIn(0f, 1f) },
@@ -532,6 +562,7 @@ private fun LanScannerPanel(
                     }
                     Button(
                         onClick = onToggleScan,
+                        shape = RoundedCornerShape(999.dp),
                         colors = if (uiState.isScanningLan) {
                             ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.error,
@@ -571,30 +602,21 @@ private fun LanScannerPanel(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(14.dp)
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (device.isRouter) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    }
-                                )
-                        ) {
-                            Icon(
-                                imageVector = if (device.isRouter) Icons.Default.Router else Icons.Default.Devices,
-                                contentDescription = null,
-                                tint = if (device.isRouter) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        GlassIconBadge(
+                            icon = if (device.isRouter) Icons.Default.Router else Icons.Default.Devices,
+                            accentColor = if (device.isRouter) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            },
+                            iconTint = if (device.isRouter) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            size = 42.dp,
+                            iconSize = 20.dp
+                        )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -617,9 +639,9 @@ private fun LanScannerPanel(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
+                        Spacer(modifier = Modifier.width(8.dp))
+                        GlassPillBadge(
                             text = "${device.latencyMs} ms",
-                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
@@ -732,22 +754,37 @@ private fun DnsPanel(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Teste de resolução DNS",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = if (uiState.networkInfo.dnsServers.isNotEmpty()) {
-                            "Servidores DNS ativos: ${uiState.networkInfo.dnsServers.joinToString(", ")}"
-                        } else {
-                            "Mede o tempo real de consulta DNS do dispositivo para domínios públicos."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GlassIconBadge(
+                            icon = Icons.Default.Dns,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            size = 42.dp,
+                            iconSize = 20.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Teste de resolução DNS",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (uiState.networkInfo.dnsServers.isNotEmpty()) {
+                                    "Servidores DNS ativos: ${uiState.networkInfo.dnsServers.joinToString(", ")}"
+                                } else {
+                                    "Mede o tempo real de consulta DNS do dispositivo para domínios públicos."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Button(
                         onClick = onRunCheck,
                         enabled = !uiState.isCheckingDns,
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -807,9 +844,8 @@ private fun DnsPanel(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
+                        GlassPillBadge(
                             text = item.latencyMs?.let { "$it ms" } ?: "Erro",
-                            style = MaterialTheme.typography.labelSmall,
                             color = if (item.success) {
                                 MaterialTheme.colorScheme.secondary
                             } else {
@@ -843,26 +879,12 @@ private fun EmptyDiagPlaceholder(
             .fillMaxWidth()
             .padding(vertical = 32.dp, horizontal = 24.dp)
     ) {
-        val isDark = LocalIsDarkTheme.current
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(62.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.12f))
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.28f),
-                    shape = CircleShape
-                )
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
-            )
-        }
+        GlassIconBadge(
+            icon = icon,
+            accentColor = MaterialTheme.colorScheme.primary,
+            size = 64.dp,
+            iconSize = 28.dp
+        )
         Spacer(modifier = Modifier.height(14.dp))
         Text(
             text = title,
